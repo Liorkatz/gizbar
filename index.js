@@ -5,7 +5,7 @@ const crypto = require('crypto')
 
 const DATA_DIR = '/app/data'
 const CONFIG_FILE = `${DATA_DIR}/config.json`
-const DIAG_MARKER = 'GIZBAR-NOTIFY-TEST-2026-09-03'
+const DIAG_MARKER = 'GIZBAR-NOTIFY-RETRY-2026-09-03'
 
 fs.mkdirSync(DATA_DIR, { recursive: true })
 
@@ -33,6 +33,10 @@ function currentCodeHash() {
   } catch {
     return null
   }
+}
+
+function sleep(ms) {
+  return new Promise(resolve => setTimeout(resolve, ms))
 }
 
 let config = loadConfig()
@@ -83,19 +87,42 @@ client.on('authenticated', () => {
   console.log('\n🔐 WhatsApp אישר את ההתחברות')
 })
 
-client.on('ready', async () => {
-  console.log(`\n✅ הגיזבר מחובר ומוכן [${DIAG_MARKER}]`)
-  console.log('ממשק המנהל פעיל רק בצ׳אט Message Yourself.')
+async function sendStartupNotice() {
+  if (startupNoticeSent) return
 
-  if (!startupNoticeSent && config.adminSelfId) {
-    startupNoticeSent = true
-    try {
-      await client.sendMessage(config.adminSelfId, '✅ הגיזבר עודכן והשרת עלה מחדש.')
-      console.log('📨 נשלחה הודעת עדכון למנהל.')
-    } catch (err) {
-      console.error('❌ לא ניתן לשלוח הודעת startup למנהל:', err)
+  const pnId = client.info?.wid?._serialized || null
+  const targets = [...new Set([pnId, config.adminSelfId].filter(Boolean))]
+
+  if (!targets.length) {
+    console.log('ℹ️ אין עדיין יעד שמור להודעת startup.')
+    return
+  }
+
+  const message = '✅ הגיזבר עודכן והשרת עלה מחדש.'
+  const delays = [5000, 10000, 20000]
+
+  for (const delay of delays) {
+    await sleep(delay)
+
+    for (const target of targets) {
+      try {
+        await client.sendMessage(target, message)
+        startupNoticeSent = true
+        console.log(`📨 נשלחה הודעת עדכון למנהל דרך ${target.endsWith('@lid') ? 'LID' : 'PN'}.`)
+        return
+      } catch (err) {
+        console.error(`❌ ניסיון startup נכשל עבור ${target}:`, err?.message || err)
+      }
     }
   }
+
+  console.error('❌ כל ניסיונות שליחת הודעת startup נכשלו.')
+}
+
+client.on('ready', () => {
+  console.log(`\n✅ הגיזבר מחובר ומוכן [${DIAG_MARKER}]`)
+  console.log('ממשק המנהל פעיל רק בצ׳אט Message Yourself.')
+  void sendStartupNotice()
 })
 
 client.on('auth_failure', msg => {
