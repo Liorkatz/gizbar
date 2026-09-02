@@ -91,16 +91,22 @@ function mainMenu() {
 async function getSelfChat(msg) {
   if (!msg.fromMe) return null
 
-  const me = client.info?.wid?._serialized
-  if (!me) return null
-
   const chat = await msg.getChat()
   if (chat.isGroup) return null
 
-  const chatId = chat.id?._serialized
-  const isSelf = chatId === me || msg.to === me
+  try {
+    const contact = await chat.getContact()
+    if (contact?.isMe === true) return chat
+  } catch (err) {
+    console.warn('⚠️ לא ניתן היה לזהות את איש הקשר של Message Yourself:', err?.message || err)
+  }
 
-  return isSelf ? chat : null
+  const me = client.info?.wid?._serialized
+  const chatId = chat.id?._serialized
+
+  if (me && (chatId === me || msg.to === me)) return chat
+
+  return null
 }
 
 async function sendToSelf(chat, text) {
