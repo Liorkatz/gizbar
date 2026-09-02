@@ -1,0 +1,17 @@
+name: Deploy gizbar
+
+on:
+  push:
+    branches: [main]
+
+concurrency:
+  group: gizbar-deploy
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: [self-hosted, gizbar]
+    timeout-minutes: 5
+    steps:
+      - name: Deploy to Raspberry Pi
+        run: sudo /usr/local/sbin/deploy-gizbar
