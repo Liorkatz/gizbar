@@ -92,16 +92,31 @@ function mainMenu() {
   return [
     '💼 *הגיזבר*',
     '',
-    '🔗 חיבור קבוצה',
-    '👥 קבוצות מחוברות',
-    '📊 מצב חובות',
-    '⏳ אישורים ממתינים',
-    '📜 היסטוריה',
-    '⚙️ הגדרות',
-    '❓ עזרה',
+    '1. 🔗 חיבור קבוצה',
+    '2. 👥 קבוצות מחוברות',
+    '3. 📊 מצב חובות',
+    '4. ⏳ אישורים ממתינים',
+    '5. 📜 היסטוריה',
+    '6. ⚙️ הגדרות',
+    '7. ❓ עזרה',
     '',
+    'שלח את מספר האפשרות הרצויה.',
     'כתוב *גיזבר* בכל שלב כדי לחזור לתפריט הראשי.'
   ].join('\n')
+}
+
+function menuChoice(text) {
+  const choices = {
+    '1': 'חיבור קבוצה',
+    '2': 'קבוצות מחוברות',
+    '3': 'מצב חובות',
+    '4': 'אישורים ממתינים',
+    '5': 'היסטוריה',
+    '6': 'הגדרות',
+    '7': 'עזרה'
+  }
+
+  return choices[text] || text
 }
 
 function getSelfTargetId(msg) {
@@ -237,17 +252,25 @@ client.on('message_create', async msg => {
     const selfId = getSelfTargetId(msg)
     if (!selfId) return
 
-    const text = (msg.body || '').trim()
-    if (!text) return
+    const rawText = (msg.body || '').trim()
+    if (!rawText) return
 
-    if (text === 'גיזבר' || text === 'גזבר' || text === 'עזרה') {
+    if (rawText === 'גיזבר' || rawText === 'גזבר') {
       pendingGroupSelection = null
       await sendToSelf(selfId, mainMenu(), eventStartedAt)
       return
     }
 
-    if (pendingGroupSelection && /^\d+$/.test(text)) {
-      await connectSelectedGroup(selfId, text)
+    if (pendingGroupSelection && /^\d+$/.test(rawText)) {
+      await connectSelectedGroup(selfId, rawText)
+      return
+    }
+
+    const text = menuChoice(rawText)
+
+    if (text === 'עזרה') {
+      pendingGroupSelection = null
+      await sendToSelf(selfId, mainMenu(), eventStartedAt)
       return
     }
 
