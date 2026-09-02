@@ -4,6 +4,7 @@ services:
     container_name: gizbar
     restart: unless-stopped
     volumes:
+      - ./index.js:/app/index.js:ro
       - gizbar_auth:/app/.wwebjs_auth
       - gizbar_data:/app/data
 
