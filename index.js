@@ -26,6 +26,16 @@ function saveConfig(config) {
 
 let config = loadConfig()
 let pendingGroupSelection = null
+let restartScheduled = false
+
+// index.js is bind-mounted from the Pi. When GitHub sync updates it,
+// exit cleanly and let Docker's restart policy reload the new code.
+fs.watchFile(__filename, { interval: 3000 }, (current, previous) => {
+  if (restartScheduled || current.mtimeMs === previous.mtimeMs) return
+  restartScheduled = true
+  console.log('🔄 זוהה עדכון קוד. מפעיל מחדש את הגיזבר...')
+  setTimeout(() => process.exit(0), 1000)
+})
 
 const client = new Client({
   authStrategy: new LocalAuth({ dataPath: '/app/.wwebjs_auth' }),
@@ -50,7 +60,7 @@ client.on('authenticated', () => {
 })
 
 client.on('ready', () => {
-  console.log('\n✅ הגזבר מחובר ומוכן')
+  console.log('\n✅ הגיזבר מחובר ומוכן')
   console.log('ממשק המנהל פעיל רק בצ׳אט Message Yourself.')
 })
 
