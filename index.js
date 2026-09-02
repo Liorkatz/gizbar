@@ -1,10 +1,11 @@
 const { Client, LocalAuth } = require('whatsapp-web.js')
 const qrcode = require('qrcode-terminal')
 const fs = require('fs')
+const crypto = require('crypto')
 
 const DATA_DIR = '/app/data'
 const CONFIG_FILE = `${DATA_DIR}/config.json`
-const DIAG_MARKER = 'GIZBAR-DIAG-2026-09-03-0105'
+const DIAG_MARKER = 'GIZBAR-LID-FIX-2026-09-03'
 
 fs.mkdirSync(DATA_DIR, { recursive: true })
 
@@ -25,14 +26,30 @@ function saveConfig(config) {
   fs.renameSync(tmp, CONFIG_FILE)
 }
 
+function currentCodeHash() {
+  try {
+    return crypto.createHash('sha256').update(fs.readFileSync(__filename)).digest('hex')
+  } catch {
+    return null
+  }
+}
+
 let config = loadConfig()
 let pendingGroupSelection = null
 let restartScheduled = false
+let codeHash = currentCodeHash()
 
-fs.watchFile(__filename, { interval: 3000 }, (current, previous) => {
-  if (restartScheduled || current.mtimeMs === previous.mtimeMs) return
+// The sync service may touch index.js even when its contents did not change.
+// Restart only when the actual file contents changed, not merely its mtime.
+fs.watchFile(__filename, { interval: 3000 }, () => {
+  if (restartScheduled) return
+
+  const nextHash = currentCodeHash()
+  if (!nextHash || nextHash === codeHash) return
+
+  codeHash = nextHash
   restartScheduled = true
-  console.log('🔄 זוהה עדכון קוד. מפעיל מחדש את הגיזבר...')
+  console.log('🔄 זוהה עדכון קוד אמיתי. מפעיל מחדש את הגיזבר...')
   setTimeout(() => process.exit(0), 1000)
 })
 
@@ -87,55 +104,55 @@ function mainMenu() {
   ].join('\n')
 }
 
-async function diagnosticLog(eventName, msg) {
-  const text = (msg?.body || '').trim()
-  if (!['גיזבר', 'גזבר'].includes(text)) return
-
-  try {
-    const chat = await msg.getChat().catch(() => null)
-    console.log('🧪 GIZBAR_DIAG', {
-      event: eventName,
-      marker: DIAG_MARKER,
-      fromMe: msg.fromMe,
-      from: msg.from,
-      to: msg.to,
-      author: msg.author,
-      remote: msg.id?.remote,
-      chatId: chat?.id?._serialized,
-      chatName: chat?.name,
-      isGroup: chat?.isGroup
-    })
-  } catch (err) {
-    console.log('🧪 GIZBAR_DIAG_ERROR', eventName, err?.message || err)
-  }
-}
-
-async function getSelfChat(msg) {
-  if (!msg.fromMe) return null
-
-  const chat = await msg.getChat()
-  if (chat.isGroup) return null
-
-  try {
-    const contact = await chat.getContact()
-    if (contact?.isMe === true) return chat
-  } catch (err) {
-    console.warn('⚠️ לא ניתן היה לזהות את איש הקשר של Message Yourself:', err?.message || err)
-  }
+function getSelfTargetId(msg) {
+  if (!msg?.fromMe) return null
 
   const me = client.info?.wid?._serialized
-  const chatId = chat.id?._serialized
+  if (!me || msg.from !== me) return null
 
-  if (me && (chatId === me || msg.to === me)) return chat
+  const to = msg.to
+  const remote = msg.id?.remote
+  const author = msg.author
+
+  // Legacy/self PN form.
+  if (to === me && remote === me) return me
+
+  // Current WhatsApp LID self-chat form observed on this account:
+  // from=<our @c.us>, while to/author/remote are the same self @lid.
+  // Avoid msg.getChat()/getChatById here because current wwebjs can throw "r: r" for @lid chats.
+  if (
+    typeof to === 'string' &&
+    to.endsWith('@lid') &&
+    remote === to &&
+    author === to
+  ) {
+    return to
+  }
 
   return null
 }
 
-async function sendToSelf(chat, text) {
-  await client.sendMessage(chat.id._serialized, text)
+function diagnosticLog(eventName, msg) {
+  const text = (msg?.body || '').trim()
+  if (!['גיזבר', 'גזבר', 'עזרה'].includes(text)) return
+
+  console.log('🧪 GIZBAR_DIAG', {
+    event: eventName,
+    marker: DIAG_MARKER,
+    fromMe: msg.fromMe,
+    from: msg.from,
+    to: msg.to,
+    author: msg.author,
+    remote: msg.id?.remote,
+    selfTarget: getSelfTargetId(msg)
+  })
 }
 
-async function showGroups(chat) {
+async function sendToSelf(selfId, text) {
+  await client.sendMessage(selfId, text)
+}
+
+async function showGroups(selfId) {
   const chats = await client.getChats()
   const groups = chats
     .filter(item => item.isGroup)
@@ -143,7 +160,7 @@ async function showGroups(chat) {
 
   if (!groups.length) {
     pendingGroupSelection = null
-    await sendToSelf(chat, 'לא נמצאו קבוצות WhatsApp.')
+    await sendToSelf(selfId, 'לא נמצאו קבוצות WhatsApp.')
     return
   }
 
@@ -155,17 +172,17 @@ async function showGroups(chat) {
   const lines = pendingGroupSelection.map((group, index) => `${index + 1}. ${group.name}`)
 
   await sendToSelf(
-    chat,
+    selfId,
     ['🔗 *חיבור קבוצה*', '', ...lines, '', 'שלח את מספר הקבוצה שברצונך לחבר.'].join('\n')
   )
 }
 
-async function connectSelectedGroup(chat, value) {
+async function connectSelectedGroup(selfId, value) {
   if (!pendingGroupSelection) return false
 
   const number = Number(value)
   if (!Number.isInteger(number) || number < 1 || number > pendingGroupSelection.length) {
-    await sendToSelf(chat, '❌ מספר קבוצה לא תקין. שלח מספר מהרשימה או כתוב *גיזבר* לביטול.')
+    await sendToSelf(selfId, '❌ מספר קבוצה לא תקין. שלח מספר מהרשימה או כתוב *גיזבר* לביטול.')
     return true
   }
 
@@ -177,61 +194,61 @@ async function connectSelectedGroup(chat, value) {
   if (!exists) {
     config.connectedGroups.push(group)
     saveConfig(config)
-    await sendToSelf(chat, `✅ הקבוצה *${group.name}* חוברה להגיזבר.`)
+    await sendToSelf(selfId, `✅ הקבוצה *${group.name}* חוברה להגיזבר.`)
   } else {
-    await sendToSelf(chat, `ℹ️ הקבוצה *${group.name}* כבר מחוברת.`)
+    await sendToSelf(selfId, `ℹ️ הקבוצה *${group.name}* כבר מחוברת.`)
   }
 
   return true
 }
 
-async function showConnectedGroups(chat) {
+async function showConnectedGroups(selfId) {
   if (!config.connectedGroups.length) {
-    await sendToSelf(chat, 'אין כרגע קבוצות מחוברות.')
+    await sendToSelf(selfId, 'אין כרגע קבוצות מחוברות.')
     return
   }
 
   const lines = config.connectedGroups.map((group, index) => `${index + 1}. ${group.name}`)
-  await sendToSelf(chat, ['👥 *קבוצות מחוברות*', '', ...lines].join('\n'))
+  await sendToSelf(selfId, ['👥 *קבוצות מחוברות*', '', ...lines].join('\n'))
 }
 
-client.on('message', async msg => {
-  await diagnosticLog('message', msg)
+client.on('message', msg => {
+  diagnosticLog('message', msg)
 })
 
 client.on('message_create', async msg => {
   try {
-    await diagnosticLog('message_create', msg)
+    diagnosticLog('message_create', msg)
 
-    const chat = await getSelfChat(msg)
-    if (!chat) return
+    const selfId = getSelfTargetId(msg)
+    if (!selfId) return
 
     const text = (msg.body || '').trim()
     if (!text) return
 
     if (text === 'גיזבר' || text === 'גזבר' || text === 'עזרה') {
       pendingGroupSelection = null
-      await sendToSelf(chat, mainMenu())
+      await sendToSelf(selfId, mainMenu())
       return
     }
 
     if (pendingGroupSelection && /^\d+$/.test(text)) {
-      await connectSelectedGroup(chat, text)
+      await connectSelectedGroup(selfId, text)
       return
     }
 
     if (text === 'חיבור קבוצה') {
-      await showGroups(chat)
+      await showGroups(selfId)
       return
     }
 
     if (text === 'קבוצות מחוברות') {
-      await showConnectedGroups(chat)
+      await showConnectedGroups(selfId)
       return
     }
 
     if (['מצב חובות', 'אישורים ממתינים', 'היסטוריה', 'הגדרות'].includes(text)) {
-      await sendToSelf(chat, '🚧 הפונקציה הזו תתווסף בשלב הבא.')
+      await sendToSelf(selfId, '🚧 הפונקציה הזו תתווסף בשלב הבא.')
     }
   } catch (err) {
     console.error('❌ שגיאה בטיפול בהודעה:', err)
