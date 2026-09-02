@@ -13,10 +13,11 @@ function loadConfig() {
   try {
     const parsed = JSON.parse(fs.readFileSync(CONFIG_FILE, 'utf8'))
     return {
-      connectedGroups: Array.isArray(parsed.connectedGroups) ? parsed.connectedGroups : []
+      connectedGroups: Array.isArray(parsed.connectedGroups) ? parsed.connectedGroups : [],
+      adminSelfId: typeof parsed.adminSelfId === 'string' ? parsed.adminSelfId : null
     }
   } catch {
-    return { connectedGroups: [] }
+    return { connectedGroups: [], adminSelfId: null }
   }
 }
 
@@ -37,9 +38,16 @@ function currentCodeHash() {
 let config = loadConfig()
 let pendingGroupSelection = null
 let restartScheduled = false
+let startupNoticeSent = false
 let codeHash = currentCodeHash()
 
-// The sync service may touch index.js even when its contents did not change.
+function rememberSelfId(selfId) {
+  if (!selfId || config.adminSelfId === selfId) return
+  config.adminSelfId = selfId
+  saveConfig(config)
+  console.log('💾 נשמר יעד Message Yourself לעדכוני מערכת.')
+}
+
 // Restart only when the actual file contents changed, not merely its mtime.
 fs.watchFile(__filename, { interval: 3000 }, () => {
   if (restartScheduled) return
@@ -75,9 +83,19 @@ client.on('authenticated', () => {
   console.log('\n🔐 WhatsApp אישר את ההתחברות')
 })
 
-client.on('ready', () => {
+client.on('ready', async () => {
   console.log(`\n✅ הגיזבר מחובר ומוכן [${DIAG_MARKER}]`)
   console.log('ממשק המנהל פעיל רק בצ׳אט Message Yourself.')
+
+  if (!startupNoticeSent && config.adminSelfId) {
+    startupNoticeSent = true
+    try {
+      await client.sendMessage(config.adminSelfId, '✅ הגיזבר עודכן והשרת עלה מחדש.')
+      console.log('📨 נשלחה הודעת עדכון למנהל.')
+    } catch (err) {
+      console.error('❌ לא ניתן לשלוח הודעת startup למנהל:', err)
+    }
+  }
 })
 
 client.on('auth_failure', msg => {
@@ -251,6 +269,7 @@ client.on('message_create', async msg => {
 
     const selfId = getSelfTargetId(msg)
     if (!selfId) return
+    rememberSelfId(selfId)
 
     const rawText = (msg.body || '').trim()
     if (!rawText) return
