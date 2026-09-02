@@ -5,7 +5,7 @@ const crypto = require('crypto')
 
 const DATA_DIR = '/app/data'
 const CONFIG_FILE = `${DATA_DIR}/config.json`
-const DIAG_MARKER = 'GIZBAR-LID-FIX-2026-09-03'
+const DIAG_MARKER = 'GIZBAR-LATENCY-2026-09-03'
 
 fs.mkdirSync(DATA_DIR, { recursive: true })
 
@@ -114,12 +114,8 @@ function getSelfTargetId(msg) {
   const remote = msg.id?.remote
   const author = msg.author
 
-  // Legacy/self PN form.
   if (to === me && remote === me) return me
 
-  // Current WhatsApp LID self-chat form observed on this account:
-  // from=<our @c.us>, while to/author/remote are the same self @lid.
-  // Avoid msg.getChat()/getChatById here because current wwebjs can throw "r: r" for @lid chats.
   if (
     typeof to === 'string' &&
     to.endsWith('@lid') &&
@@ -132,9 +128,11 @@ function getSelfTargetId(msg) {
   return null
 }
 
-function diagnosticLog(eventName, msg) {
+function diagnosticLog(eventName, msg, receivedAt = Date.now()) {
   const text = (msg?.body || '').trim()
   if (!['גיזבר', 'גזבר', 'עזרה'].includes(text)) return
+
+  const messageTimeMs = Number.isFinite(msg?.timestamp) ? msg.timestamp * 1000 : null
 
   console.log('🧪 GIZBAR_DIAG', {
     event: eventName,
@@ -144,12 +142,26 @@ function diagnosticLog(eventName, msg) {
     to: msg.to,
     author: msg.author,
     remote: msg.id?.remote,
-    selfTarget: getSelfTargetId(msg)
+    selfTarget: getSelfTargetId(msg),
+    messageTimestamp: msg.timestamp,
+    receivedAt,
+    receiveDelayMs: messageTimeMs ? receivedAt - messageTimeMs : null
   })
 }
 
-async function sendToSelf(selfId, text) {
+async function sendToSelf(selfId, text, eventStartedAt = null) {
+  const sendStartedAt = Date.now()
   await client.sendMessage(selfId, text)
+  const sendFinishedAt = Date.now()
+
+  if (eventStartedAt) {
+    console.log('⏱️ GIZBAR_LATENCY', {
+      marker: DIAG_MARKER,
+      eventToSendStartMs: sendStartedAt - eventStartedAt,
+      sendMessageMs: sendFinishedAt - sendStartedAt,
+      totalHandlerMs: sendFinishedAt - eventStartedAt
+    })
+  }
 }
 
 async function showGroups(selfId) {
@@ -217,8 +229,10 @@ client.on('message', msg => {
 })
 
 client.on('message_create', async msg => {
+  const eventStartedAt = Date.now()
+
   try {
-    diagnosticLog('message_create', msg)
+    diagnosticLog('message_create', msg, eventStartedAt)
 
     const selfId = getSelfTargetId(msg)
     if (!selfId) return
@@ -228,7 +242,7 @@ client.on('message_create', async msg => {
 
     if (text === 'גיזבר' || text === 'גזבר' || text === 'עזרה') {
       pendingGroupSelection = null
-      await sendToSelf(selfId, mainMenu())
+      await sendToSelf(selfId, mainMenu(), eventStartedAt)
       return
     }
 
