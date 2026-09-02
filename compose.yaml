@@ -1,0 +1,12 @@
+services:
+  gizbar:
+    build: .
+    container_name: gizbar
+    restart: unless-stopped
+    volumes:
+      - gizbar_auth:/app/.wwebjs_auth
+      - gizbar_data:/app/data
+
+volumes:
+  gizbar_auth:
+  gizbar_data:
