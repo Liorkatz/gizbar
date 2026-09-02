@@ -4,6 +4,7 @@ const fs = require('fs')
 
 const DATA_DIR = '/app/data'
 const CONFIG_FILE = `${DATA_DIR}/config.json`
+const DIAG_MARKER = 'GIZBAR-DIAG-2026-09-03-0105'
 
 fs.mkdirSync(DATA_DIR, { recursive: true })
 
@@ -28,8 +29,6 @@ let config = loadConfig()
 let pendingGroupSelection = null
 let restartScheduled = false
 
-// index.js is bind-mounted from the Pi. When GitHub sync updates it,
-// exit cleanly and let Docker's restart policy reload the new code.
 fs.watchFile(__filename, { interval: 3000 }, (current, previous) => {
   if (restartScheduled || current.mtimeMs === previous.mtimeMs) return
   restartScheduled = true
@@ -60,7 +59,7 @@ client.on('authenticated', () => {
 })
 
 client.on('ready', () => {
-  console.log('\n✅ הגיזבר מחובר ומוכן')
+  console.log(`\n✅ הגיזבר מחובר ומוכן [${DIAG_MARKER}]`)
   console.log('ממשק המנהל פעיל רק בצ׳אט Message Yourself.')
 })
 
@@ -86,6 +85,29 @@ function mainMenu() {
     '',
     'כתוב *גיזבר* בכל שלב כדי לחזור לתפריט הראשי.'
   ].join('\n')
+}
+
+async function diagnosticLog(eventName, msg) {
+  const text = (msg?.body || '').trim()
+  if (!['גיזבר', 'גזבר'].includes(text)) return
+
+  try {
+    const chat = await msg.getChat().catch(() => null)
+    console.log('🧪 GIZBAR_DIAG', {
+      event: eventName,
+      marker: DIAG_MARKER,
+      fromMe: msg.fromMe,
+      from: msg.from,
+      to: msg.to,
+      author: msg.author,
+      remote: msg.id?.remote,
+      chatId: chat?.id?._serialized,
+      chatName: chat?.name,
+      isGroup: chat?.isGroup
+    })
+  } catch (err) {
+    console.log('🧪 GIZBAR_DIAG_ERROR', eventName, err?.message || err)
+  }
 }
 
 async function getSelfChat(msg) {
@@ -173,8 +195,14 @@ async function showConnectedGroups(chat) {
   await sendToSelf(chat, ['👥 *קבוצות מחוברות*', '', ...lines].join('\n'))
 }
 
+client.on('message', async msg => {
+  await diagnosticLog('message', msg)
+})
+
 client.on('message_create', async msg => {
   try {
+    await diagnosticLog('message_create', msg)
+
     const chat = await getSelfChat(msg)
     if (!chat) return
 
