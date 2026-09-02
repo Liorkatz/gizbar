@@ -5,7 +5,7 @@ const crypto = require('crypto')
 
 const DATA_DIR = '/app/data'
 const CONFIG_FILE = `${DATA_DIR}/config.json`
-const DIAG_MARKER = 'GIZBAR-LATENCY-2026-09-03'
+const DIAG_MARKER = 'GIZBAR-NOTIFY-TEST-2026-09-03'
 
 fs.mkdirSync(DATA_DIR, { recursive: true })
 
