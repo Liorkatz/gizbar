@@ -36,7 +36,7 @@ fs.readFileSync = function patchedReadFileSync(path, ...args) {
   source = source
     .replace("return `#${x.id} ${g}${x.debtorName} → ${x.creditorName}: ${kindText(x)}`", "return `חוב ${x.id} ${g}${x.debtorName} → ${x.creditorName}: ${kindText(x)}`")
     .replace("return `P#${x.id} ${g}${d}`", "return `בקשה ${x.id} ${g}${d}`")
-    .replace("'פעולות: *הקפץ P#* | *אשר P#* | *דחה P#*\\n0. חזרה'", "'פעולות: *הקפץ בקשה 3* | *אשר 3* | *דחה 3*\\n0. חזרה'")
+    .replace("'פעולות: *הקפץ P#* | *אשר P#* | *דחה P#*\\n0. חזרה'", "'פעולות: *הקפץ 3* | *אשר 3* | *דחה 3*\\n0. חזרה'")
     .replace("const ref=x.obligationId?` חוב #${x.obligationId}`:x.pendingId?` בקשה P#${x.pendingId}`:''", "const ref=x.obligationId?` חוב ${x.obligationId}`:x.pendingId?` בקשה ${x.pendingId}`:''")
     .replace("`מיון: *${sortMode}*\\nפקודות: *מחק #* | *הקפץ #* | *מיון*\\n0. חזרה`", "`מיון: *${({group:'לפי קבוצה',debtor:'לפי חייב',creditor:'לפי זכאי',kind:'לפי סוג',newest:'החדשים קודם',oldest:'הישנים קודם'})[sortMode] || sortMode}*\\nפקודות: *מחק 3* | *הקפץ חוב 3* | *מיון*\\n0. חזרה`")
     .replace("'פקודה: *חדש #*\\n0. חזרה'", "'פקודה: *חדש 3*\\n0. חזרה'")
@@ -44,13 +44,14 @@ fs.readFileSync = function patchedReadFileSync(path, ...args) {
     .replace("'• *מחק #* — מחיקת חוב בשקט.'", "'• *מחק 3* — מחיקת חוב לפי המספר שלו.'")
     .replace("'• *חדש #* — חידוש חוב שנסגר/נמחק.'", "'• *חדש 3* — חידוש חוב לפי המספר שלו.'")
     .replace("'• *הקפץ #* — תזכורת לחוב בקבוצה.'", "'• *הקפץ חוב 3* — תזכורת לחוב לפי המספר שלו.'")
-    .replace("'• *הקפץ P#* — בקשת אישור מחדש.'", "'• *הקפץ בקשה 3* — בקשת אישור מחדש.'")
+    .replace("'• *הקפץ P#* — בקשת אישור מחדש.'", "'• *הקפץ 3* — הקפצת בקשה מתוך מסך האישורים.'")
     .replace("'• *אשר P#* / *דחה P#* — טיפול מנהל.'", "'• *אשר 3* / *דחה 3* — טיפול בבקשה לפי המספר שלה.'")
 
-  // Accept clean commands while preserving the old # / P# forms for
-  // backwards compatibility.
+  // In the pending-approvals screen, the short command "הקפץ 3" means
+  // pending request 3. Elsewhere, use "הקפץ חוב 3" for a debt, which avoids
+  // ambiguity while keeping the pending screen concise.
   source = source
-    .replace("const b=text.match(/^הקפץ\\s+P#?(\\d+)$/u);", "const b=text.match(/^הקפץ\\s+(?:בקשה\\s+|P#?)(\\d+)$/u);")
+    .replace("const b=text.match(/^הקפץ\\s+P#?(\\d+)$/u);", "const b=state.mode==='pending' ? text.match(/^הקפץ\\s+(?:בקשה\\s+|P#?)?(\\d+)$/u) : text.match(/^הקפץ\\s+(?:בקשה\\s+|P#?)(\\d+)$/u);")
     .replace("const bd=commandId(text,'הקפץ');", "const debtBump=text.match(/^הקפץ\\s+(?:חוב\\s+)?#?(\\d+)$/u); const bd=debtBump?Number(debtBump[1]):null;")
     .replace("const ap=text.match(/^אשר\\s+P#?(\\d+)$/u);", "const ap=text.match(/^אשר\\s+(?:בקשה\\s+|P#?)?(\\d+)$/u);")
     .replace("const rp=text.match(/^דחה\\s+P#?(\\d+)$/u);", "const rp=text.match(/^דחה\\s+(?:בקשה\\s+|P#?)?(\\d+)$/u);")
@@ -122,6 +123,7 @@ fs.readFileSync = function patchedReadFileSync(path, ...args) {
   console.log('✅ ADMIN_PANEL_SELF_MESSAGE_GUARD_ACTIVE')
   console.log('✅ ADMIN_PANEL_SINGLE_GROUP_SHORTCUT_ACTIVE')
   console.log('✅ ADMIN_PANEL_HUMAN_IDS_ACTIVE')
+  console.log('✅ ADMIN_PANEL_PENDING_SHORT_BUMP_ACTIVE')
   return source
 }
 
