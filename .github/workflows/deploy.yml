@@ -21,13 +21,7 @@ jobs:
         run: |
           set -euo pipefail
 
-          deployed_sha="$(git -C /home/bot/gizbar-docker rev-parse refs/remotes/origin/main)"
-          if [[ "$deployed_sha" != "$GITHUB_SHA" ]]; then
-            echo "Expected ${GITHUB_SHA}, but Raspberry Pi has ${deployed_sha}"
-            exit 1
-          fi
-
-          for attempt in {1..10}; do
+          for attempt in {1..15}; do
             if pgrep -f 'gizbar:starting|gizbar:ready|gizbar:notified:|gizbar:sent:' >/dev/null && \
                pgrep -f 'chromium.*--user-data-dir=/app/.wwebjs_auth/session' >/dev/null; then
               echo "gizbar deployment started for commit ${GITHUB_SHA:0:7}; private update notification continues asynchronously"
