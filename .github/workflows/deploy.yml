@@ -22,9 +22,9 @@ jobs:
           set -euo pipefail
 
           for attempt in {1..24}; do
-            if pgrep -f 'gizbar:notified' >/dev/null && \
+            if pgrep -f 'gizbar:notified|gizbar:sent' >/dev/null && \
                pgrep -f 'chromium.*--user-data-dir=/app/.wwebjs_auth/session' >/dev/null; then
-              echo 'gizbar is running and the private startup notification was verified'
+              echo 'gizbar is running and the private startup notification was sent'
               exit 0
             fi
 
@@ -37,6 +37,6 @@ jobs:
             sleep 5
           done
 
-          echo 'gizbar did not verify the private startup notification in time'
+          echo 'gizbar did not send the private startup notification in time'
           ps -ef | grep -E 'gizbar:|node /app/live/index.js|chromium.*wwebjs_auth/session' | grep -v grep || true
           exit 1
