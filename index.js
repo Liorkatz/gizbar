@@ -5,7 +5,9 @@ const fs = require('fs')
 const DATA_DIR = '/app/data'
 const CONFIG_FILE = `${DATA_DIR}/config.json`
 const AUTH_SESSION_DIR = '/app/.wwebjs_auth/session'
-const DIAG_MARKER = 'GIZBAR-UPDATE-NOTIFY-V2-2026-09-03'
+const DIAG_MARKER = 'GIZBAR-UPDATE-NOTIFY-V3-2026-09-03'
+
+process.title = 'gizbar:starting'
 
 fs.mkdirSync(DATA_DIR, { recursive: true })
 
@@ -41,8 +43,9 @@ function clearStaleChromiumLocks() {
   for (const name of lockNames) {
     const filePath = `${AUTH_SESSION_DIR}/${name}`
     try {
+      const existed = fs.existsSync(filePath)
       fs.rmSync(filePath, { force: true })
-      if (!fs.existsSync(filePath)) removed += 1
+      if (existed && !fs.existsSync(filePath)) removed += 1
     } catch (err) {
       console.error(`⚠️ לא ניתן לנקות ${filePath}:`, err?.message || err)
     }
@@ -119,6 +122,7 @@ async function sendStartupNotice() {
     const targets = [...new Set([config.adminSelfId, pnId].filter(Boolean))]
 
     if (!targets.length) {
+      process.title = 'gizbar:no-target'
       console.error('❌ אין יעד Message Yourself שמור להודעת עדכון.')
       return
     }
@@ -145,8 +149,10 @@ async function sendStartupNotice() {
 
           const targetType = target.endsWith('@lid') ? 'Message Yourself LID' : 'PN fallback'
           if (verification.verified) {
+            process.title = 'gizbar:notified'
             console.log(`✅ STARTUP_NOTICE_VERIFIED דרך ${targetType}; id=${verification.messageId}`)
           } else {
+            process.title = 'gizbar:sent'
             console.log(`📨 הודעת startup נשלחה דרך ${targetType}; id=${verification.messageId || 'unknown'}`)
           }
           return
@@ -156,6 +162,7 @@ async function sendStartupNotice() {
       }
     }
 
+    process.title = 'gizbar:notify-failed'
     console.error('❌ כל ניסיונות שליחת הודעת startup נכשלו.')
   } finally {
     startupNoticeInFlight = false
@@ -163,6 +170,7 @@ async function sendStartupNotice() {
 }
 
 client.on('ready', () => {
+  process.title = 'gizbar:ready'
   console.log(`\n✅ הגיזבר מחובר ומוכן [${DIAG_MARKER}]`)
   console.log('ממשק המנהל פעיל רק בצ׳אט Message Yourself.')
   void sendStartupNotice()
@@ -179,6 +187,7 @@ client.on('disconnected', reason => {
 async function gracefulShutdown(signal) {
   if (shuttingDown) return
   shuttingDown = true
+  process.title = 'gizbar:stopping'
   console.log(`🛑 התקבל ${signal}. סוגר WhatsApp/Chromium בצורה מסודרת...`)
 
   const forceExit = setTimeout(() => {
