@@ -6,7 +6,7 @@ const DATA_DIR = '/app/data'
 const CONFIG_FILE = `${DATA_DIR}/config.json`
 const LEDGER_FILE = `${DATA_DIR}/ledger.json`
 const AUTH_SESSION_DIR = '/app/.wwebjs_auth/session'
-const DIAG_MARKER = 'GIZBAR-LEDGER-V1-2026-09-03'
+const DIAG_MARKER = 'GIZBAR-LEDGER-V2-2026-09-03'
 
 function normalizeCommit(value) {
   const commit = typeof value === 'string' ? value.trim() : ''
@@ -303,7 +303,7 @@ function mainMenu() {
 function groupHelpText() {
   return [
     '💼 *הגיזבר*',
-    '• פתיחת חוב: *@שי חייב ל@ליאור 1 מלאה / מצומצמת*',
+    '• פתיחת חוב: *@שי חייב לי מלאה* / *אני חייב ל@שי 2 מלאות*',
     '• החזרה: *@שי החזיר מלאה ל@ליאור*',
     '• הצגת חובות: *גזבר חובות*'
   ].join('\n')
@@ -371,7 +371,7 @@ async function getMentionContacts(msg) {
   const rawIds = Array.isArray(msg?.mentionedIds) ? msg.mentionedIds : []
   const ids = rawIds.map(extractId).filter(Boolean)
 
-  if (ids.length >= 2) {
+  if (ids.length) {
     return Promise.all(ids.slice(0, 2).map(id => client.getContactById(id)))
   }
 
@@ -404,15 +404,36 @@ async function sameUser(idA, idB) {
   }
 }
 
+function normalizeDebtKind(value) {
+  if (value === 'מלאה' || value === 'מלאות') return 'מלאה'
+  if (value === 'מצומצמת' || value === 'מצומצמות') return 'מצומצמת'
+  return null
+}
+
+function debtKindText(kind, quantity) {
+  if (quantity === 1) return kind
+  return kind === 'מלאה' ? 'מלאות' : 'מצומצמות'
+}
+
 function parseCreateCommand(text) {
   const cleaned = normalizedCommand(text)
-  if (!/\sחייב\s+ל@/u.test(cleaned)) return null
-  const tail = cleaned.match(/\s(\d+)\s+(מלאה|מצומצמת)$/u)
+  const full = /\sחייב\s+ל@/u.test(cleaned)
+  const owesMe = /\sחייב\s+לי(?:\s|$)/u.test(cleaned)
+  const iOwe = /^אני\s+חייב\s+ל@/u.test(cleaned)
+  if (!full && !owesMe && !iOwe) return null
+
+  const tail = cleaned.match(/\s(?:(\d+)\s+)?(מלאה|מלאות|מצומצמת|מצומצמות)$/u)
   if (!tail) return null
 
-  const quantity = Number(tail[1])
-  if (!Number.isInteger(quantity) || quantity <= 0) return null
-  return { quantity, kind: tail[2] }
+  const quantity = tail[1] ? Number(tail[1]) : 1
+  const kind = normalizeDebtKind(tail[2])
+  if (!Number.isInteger(quantity) || quantity <= 0 || !kind) return null
+
+  return {
+    quantity,
+    kind,
+    form: iOwe ? 'i_owe' : owesMe ? 'owes_me' : 'full'
+  }
 }
 
 function parseReturnCommand(text) {
@@ -478,19 +499,40 @@ function debtSummary(groupId) {
   if (!debts.length) return '✅ אין כרגע חובות פתוחים בקבוצה.'
 
   const lines = debts.map(item =>
-    `#${item.id} ${item.debtorName} → ${item.creditorName}: ${item.quantity} ${item.kind}`
+    `#${item.id} ${item.debtorName} → ${item.creditorName}: ${item.quantity} ${debtKindText(item.kind, item.quantity)}`
   )
   return ['📊 *חובות הקבוצה*', ...lines].join('\n')
 }
 
 async function handleCreate(groupId, senderId, msg, parsed) {
   const contacts = await getMentionContacts(msg)
-  if (contacts.length < 2) {
-    await client.sendMessage(groupId, '❌ צריך לתייג את החייב ואת הזכאי.')
-    return true
+  let debtor = null
+  let creditor = null
+
+  if (parsed.form === 'full') {
+    if (contacts.length < 2) {
+      await client.sendMessage(groupId, '❌ צריך לתייג את החייב ואת הזכאי.')
+      return true
+    }
+    ;[debtor, creditor] = contacts
+  } else {
+    if (contacts.length < 1) return true
+
+    let sender = null
+    try {
+      sender = await client.getContactById(senderId)
+    } catch {}
+    if (!sender) return true
+
+    if (parsed.form === 'owes_me') {
+      debtor = contacts[0]
+      creditor = sender
+    } else if (parsed.form === 'i_owe') {
+      debtor = sender
+      creditor = contacts[0]
+    }
   }
 
-  const [debtor, creditor] = contacts
   const debtorId = contactId(debtor)
   const creditorId = contactId(creditor)
   if (!debtorId || !creditorId || await sameUser(debtorId, creditorId)) {
@@ -513,7 +555,7 @@ async function handleCreate(groupId, senderId, msg, parsed) {
     const obligation = saveObligation({ ...details, createdBy: senderId })
     await client.sendMessage(
       groupId,
-      `✅ נרשם: ${details.debtorName} חייב ל${details.creditorName} ${details.quantity} ${details.kind} (#${obligation.id})`
+      `✅ נרשם: ${details.debtorName} חייב ל${details.creditorName} ${details.quantity} ${debtKindText(details.kind, details.quantity)} (#${obligation.id})`
     )
     return true
   }
@@ -650,7 +692,7 @@ async function handleApproval(groupId, senderId, text) {
     saveLedger()
     await client.sendMessage(
       groupId,
-      `✅ אושר ונרשם: ${pending.debtorName} חייב ל${pending.creditorName} ${pending.quantity} ${pending.kind} (#${obligation.id})`
+      `✅ אושר ונרשם: ${pending.debtorName} חייב ל${pending.creditorName} ${pending.quantity} ${debtKindText(pending.kind, pending.quantity)} (#${obligation.id})`
     )
     return true
   }
