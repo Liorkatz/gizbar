@@ -6,7 +6,7 @@ const DATA_DIR = '/app/data'
 const CONFIG_FILE = `${DATA_DIR}/config.json`
 const LEDGER_FILE = `${DATA_DIR}/ledger.json`
 const AUTH_SESSION_DIR = '/app/.wwebjs_auth/session'
-const DIAG_MARKER = 'GIZBAR-LEDGER-V2-2026-09-03'
+const DIAG_MARKER = 'GIZBAR-LEDGER-V3-2026-09-03'
 
 function normalizeCommit(value) {
   const commit = typeof value === 'string' ? value.trim() : ''
@@ -304,6 +304,8 @@ function groupHelpText() {
   return [
     '💼 *הגיזבר*',
     '• פתיחת חוב: *@שי חייב לי מלאה* / *אני חייב @שי 2 מלאות*',
+    '• אפשר גם: *אני חייב ל @שי 2 מלאות*',
+    '• הבוט סלחני לטעויות כתיב נפוצות ולרווחים מיותרים.',
     '• החזרה: *@שי החזיר מלאה ל@ליאור*',
     '• הצגת חובות: *גזבר חובות*'
   ].join('\n')
@@ -354,7 +356,12 @@ function senderIdForGroupMessage(msg) {
 }
 
 function normalizedCommand(text) {
-  return (text || '').trim().replace(/[!?.,;:]+$/u, '').trim()
+  return (text || '')
+    .replace(/\u00a0/gu, ' ')
+    .trim()
+    .replace(/\s+/gu, ' ')
+    .replace(/[!?.,;:]+$/u, '')
+    .trim()
 }
 
 function isConnectedGroup(groupId) {
@@ -404,10 +411,33 @@ async function sameUser(idA, idB) {
   }
 }
 
+const FULL_KIND_WORDS = new Set(['מלאה', 'מלאות', 'מלא', 'מלאים', 'מליאה', 'מליאות'])
+const REDUCED_KIND_WORDS = new Set([
+  'מצומצמת', 'מצומצמות', 'מצומצת', 'מצומצות',
+  'מצמצמת', 'מצמצמות', 'מצומצם', 'מצומצמים'
+])
+const DEBT_KIND_PATTERN = [
+  ...FULL_KIND_WORDS,
+  ...REDUCED_KIND_WORDS
+].sort((a, b) => b.length - a.length).join('|')
+
 function normalizeDebtKind(value) {
-  if (value === 'מלאה' || value === 'מלאות') return 'מלאה'
-  if (value === 'מצומצמת' || value === 'מצומצמות') return 'מצומצמת'
+  if (FULL_KIND_WORDS.has(value)) return 'מלאה'
+  if (REDUCED_KIND_WORDS.has(value)) return 'מצומצמת'
   return null
+}
+
+function normalizeDebtSyntax(text) {
+  return normalizedCommand(text)
+    .replace(/(^|\s)חי+ב+(?=\s|$)/gu, '$1חייב')
+    .replace(/(^|\s)חייבת(?=\s|$)/gu, '$1חייב')
+    .replace(/(^|\s)לי+(?=\s|$)/gu, '$1לי')
+}
+
+function normalizeReturnSyntax(text) {
+  return normalizeDebtSyntax(text)
+    .replace(/(^|\s)החזירה(?=\s|$)/gu, '$1החזיר')
+    .replace(/(^|\s)החזיר+(?=\s|$)/gu, '$1החזיר')
 }
 
 function debtKindText(kind, quantity) {
@@ -416,13 +446,13 @@ function debtKindText(kind, quantity) {
 }
 
 function parseCreateCommand(text) {
-  const cleaned = normalizedCommand(text)
-  const full = /\sחייב\s+ל\s*@/u.test(cleaned)
+  const cleaned = normalizeDebtSyntax(text)
+  const full = /\sחייב\s+(?:ל\s*)?@/u.test(cleaned)
   const owesMe = /\sחייב\s+לי(?:\s|$)/u.test(cleaned)
   const iOwe = /^אני\s+חייב\s+(?:ל\s*)?@/u.test(cleaned)
   if (!full && !owesMe && !iOwe) return null
 
-  const tail = cleaned.match(/\s(?:(\d+)\s+)?(מלאה|מלאות|מצומצמת|מצומצמות)$/u)
+  const tail = cleaned.match(new RegExp(`\\s(?:(\\d+)\\s*)?(${DEBT_KIND_PATTERN})$`, 'u'))
   if (!tail) return null
 
   const quantity = tail[1] ? Number(tail[1]) : 1
@@ -437,10 +467,12 @@ function parseCreateCommand(text) {
 }
 
 function parseReturnCommand(text) {
-  const cleaned = normalizedCommand(text)
-  const match = cleaned.match(/\sהחזיר\s+(מלאה|מצומצמת)\s+ל\s*@/u)
+  const cleaned = normalizeReturnSyntax(text)
+  const match = cleaned.match(new RegExp(`\\sהחזיר\\s+(${DEBT_KIND_PATTERN})\\s+(?:ל\\s*)?@`, 'u'))
   if (!match) return null
-  return { kind: match[1] }
+
+  const kind = normalizeDebtKind(match[1])
+  return kind ? { kind } : null
 }
 
 function activeObligations(groupId) {
