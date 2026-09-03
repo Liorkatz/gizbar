@@ -5,7 +5,7 @@ const fs = require('fs')
 const DATA_DIR = '/app/data'
 const CONFIG_FILE = `${DATA_DIR}/config.json`
 const AUTH_SESSION_DIR = '/app/.wwebjs_auth/session'
-const DIAG_MARKER = 'GIZBAR-UPDATE-NOTIFY-V6-2026-09-03'
+const DIAG_MARKER = 'GIZBAR-GROUP-HELP-V1-2026-09-03'
 
 function normalizeCommit(value) {
   const commit = typeof value === 'string' ? value.trim() : ''
@@ -345,6 +345,15 @@ function mainMenu() {
   ].join('\n')
 }
 
+function groupHelpText() {
+  return [
+    '💼 *הגיזבר*',
+    'פקודות זמינות:',
+    '• *גזבר* / *גיזבר* – הצגת העזרה',
+    '• *עזרה* – הצגת העזרה'
+  ].join('\n')
+}
+
 function menuChoice(text) {
   const choices = {
     '1': 'חיבור קבוצה',
@@ -383,8 +392,20 @@ function getSelfTargetId(msg) {
   return null
 }
 
+function isGroupChatId(value) {
+  return typeof value === 'string' && value.endsWith('@g.us')
+}
+
+function normalizedCommand(text) {
+  return (text || '').trim().replace(/[!?.,;:]+$/u, '').trim()
+}
+
+function isGroupHelpCommand(text) {
+  return ['גזבר', 'גיזבר', 'עזרה'].includes(normalizedCommand(text))
+}
+
 function diagnosticLog(eventName, msg, receivedAt = Date.now()) {
-  const text = (msg?.body || '').trim()
+  const text = normalizedCommand(msg?.body || '')
   if (!['גיזבר', 'גזבר', 'עזרה'].includes(text)) return
 
   const messageTimeMs = Number.isFinite(msg?.timestamp) ? msg.timestamp * 1000 : null
@@ -489,14 +510,29 @@ client.on('message_create', async msg => {
   try {
     diagnosticLog('message_create', msg, eventStartedAt)
 
+    const rawText = (msg.body || '').trim()
+    if (!rawText) return
+
+    if (!msg.fromMe && isGroupChatId(msg.from) && isGroupHelpCommand(rawText)) {
+      const connected = config.connectedGroups.some(item => item.id === msg.from)
+      if (!connected) return
+
+      await client.sendMessage(msg.from, groupHelpText())
+      console.log('✅ GROUP_HELP_SENT', {
+        marker: DIAG_MARKER,
+        groupId: msg.from,
+        author: msg.author,
+        command: normalizedCommand(rawText),
+        responseMs: Date.now() - eventStartedAt
+      })
+      return
+    }
+
     const selfId = getSelfTargetId(msg)
     if (!selfId) return
     rememberSelfId(selfId)
 
-    const rawText = (msg.body || '').trim()
-    if (!rawText) return
-
-    if (rawText === 'גיזבר' || rawText === 'גזבר') {
+    if (normalizedCommand(rawText) === 'גיזבר' || normalizedCommand(rawText) === 'גזבר') {
       pendingGroupSelection = null
       await sendToSelf(selfId, mainMenu(), eventStartedAt)
       return
@@ -507,7 +543,7 @@ client.on('message_create', async msg => {
       return
     }
 
-    const text = menuChoice(rawText)
+    const text = menuChoice(normalizedCommand(rawText))
 
     if (text === 'עזרה') {
       pendingGroupSelection = null
