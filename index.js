@@ -5,7 +5,8 @@ const fs = require('fs')
 const DATA_DIR = '/app/data'
 const CONFIG_FILE = `${DATA_DIR}/config.json`
 const AUTH_SESSION_DIR = '/app/.wwebjs_auth/session'
-const DIAG_MARKER = 'GIZBAR-UPDATE-NOTIFY-V3-2026-09-03'
+const DIAG_MARKER = 'GIZBAR-UPDATE-NOTIFY-V4-2026-09-03'
+const STARTUP_NOTICE_TEXT = '✅ הגיזבר עודכן והשרת עלה מחדש.'
 
 process.title = 'gizbar:starting'
 
@@ -93,23 +94,36 @@ client.on('authenticated', () => {
   console.log('\n🔐 WhatsApp אישר את ההתחברות')
 })
 
-async function verifySentMessage(sentMessage) {
-  const messageId = sentMessage?.id?._serialized || null
-  if (!messageId || typeof client.getMessageById !== 'function') {
-    return { messageId, verified: false }
-  }
+function waitForStartupEcho(target, timeoutMs = 12000) {
+  let timer = null
+  let handler = null
 
-  await sleep(1500)
-
-  try {
-    const fetched = await client.getMessageById(messageId)
-    return {
-      messageId,
-      verified: Boolean(fetched?.fromMe)
+  const promise = new Promise(resolve => {
+    const finish = msg => {
+      if (timer) clearTimeout(timer)
+      if (handler) client.removeListener('message_create', handler)
+      resolve(msg)
     }
-  } catch (err) {
-    console.error('⚠️ לא ניתן לאמת את הודעת ה-startup:', err?.message || err)
-    return { messageId, verified: false }
+
+    handler = msg => {
+      if (!msg?.fromMe) return
+      if ((msg.body || '').trim() !== STARTUP_NOTICE_TEXT) return
+
+      finish(msg)
+    }
+
+    client.on('message_create', handler)
+    timer = setTimeout(() => finish(null), timeoutMs)
+  })
+
+  return {
+    promise,
+    cancel() {
+      if (timer) clearTimeout(timer)
+      if (handler) client.removeListener('message_create', handler)
+      timer = null
+      handler = null
+    }
   }
 }
 
@@ -127,36 +141,41 @@ async function sendStartupNotice() {
       return
     }
 
-    const message = '✅ הגיזבר עודכן והשרת עלה מחדש.'
+    const message = STARTUP_NOTICE_TEXT
     const retryDelays = [3000, 7000, 15000]
 
     for (const delay of retryDelays) {
       await sleep(delay)
 
       for (const target of targets) {
+        const echoWaiter = waitForStartupEcho(target)
+
         try {
           const sent = await client.sendMessage(target, message)
-          const verification = await verifySentMessage(sent)
+          const echoed = await echoWaiter.promise
+          const messageId = echoed?.id?._serialized || sent?.id?._serialized || null
+          const verified = Boolean(echoed?.fromMe)
 
           startupNoticeSent = true
           config.lastStartupNotice = {
             sentAt: new Date().toISOString(),
             target,
-            messageId: verification.messageId,
-            verified: verification.verified
+            messageId,
+            verified
           }
           saveConfig(config)
 
           const targetType = target.endsWith('@lid') ? 'Message Yourself LID' : 'PN fallback'
-          if (verification.verified) {
+          if (verified) {
             process.title = 'gizbar:notified'
-            console.log(`✅ STARTUP_NOTICE_VERIFIED דרך ${targetType}; id=${verification.messageId}`)
+            console.log(`✅ STARTUP_NOTICE_VERIFIED דרך ${targetType}; id=${messageId}`)
           } else {
             process.title = 'gizbar:sent'
-            console.log(`📨 הודעת startup נשלחה דרך ${targetType}; id=${verification.messageId || 'unknown'}`)
+            console.log(`📨 הודעת startup נשלחה דרך ${targetType}, אך echo לא התקבל; id=${messageId || 'unknown'}`)
           }
           return
         } catch (err) {
+          echoWaiter.cancel()
           console.error(`❌ ניסיון startup נכשל עבור ${target}:`, err?.message || err)
         }
       }
