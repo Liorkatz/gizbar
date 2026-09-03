@@ -13,6 +13,19 @@ jobs:
     runs-on: [self-hosted, gizbar]
     timeout-minutes: 5
     steps:
+      - name: Inspect deploy target
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo 'deploy target hints:'
+          if [ -r /usr/local/sbin/deploy-gizbar ]; then
+            grep -nE '(^|[[:space:]])(cd|git|docker|compose|cp|rsync|install|mkdir)|/[A-Za-z0-9._/-]*gizbar[A-Za-z0-9._/-]*' /usr/local/sbin/deploy-gizbar \
+              | sed -E 's#https://[^[:space:]]+#<url>#g' \
+              || true
+          else
+            echo 'deploy-gizbar is not readable by runner'
+          fi
+
       - name: Stage deployed commit
         shell: bash
         run: |
@@ -71,7 +84,7 @@ jobs:
 
           short_sha="${GITHUB_SHA:0:7}"
 
-          for attempt in {1..24}; do
+          for attempt in {1..8}; do
             if pgrep -f "gizbar:notified:${short_sha}" >/dev/null && \
                pgrep -f 'chromium.*--user-data-dir=/app/.wwebjs_auth/session' >/dev/null; then
               echo "gizbar is running and verified the private update notice for commit ${short_sha}"
