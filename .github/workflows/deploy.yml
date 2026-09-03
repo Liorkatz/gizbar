@@ -14,7 +14,7 @@ jobs:
     timeout-minutes: 5
     steps:
       - name: Deploy to Raspberry Pi
-        run: sudo /usr/local/sbin/deploy-gizbar
+        run: sudo GIZBAR_COMMIT_SHA="$GITHUB_SHA" /usr/local/sbin/deploy-gizbar
 
       - name: Verify private startup notification
         shell: bash
