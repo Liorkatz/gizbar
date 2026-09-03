@@ -5,12 +5,87 @@ const fs = require('fs')
 const DATA_DIR = '/app/data'
 const CONFIG_FILE = `${DATA_DIR}/config.json`
 const AUTH_SESSION_DIR = '/app/.wwebjs_auth/session'
-const DIAG_MARKER = 'GIZBAR-UPDATE-NOTIFY-V4-2026-09-03'
-const STARTUP_NOTICE_TEXT = '✅ הגיזבר עודכן והשרת עלה מחדש.'
+const DIAG_MARKER = 'GIZBAR-UPDATE-NOTIFY-V5-2026-09-03'
+
+function normalizeCommit(value) {
+  const commit = typeof value === 'string' ? value.trim() : ''
+  return /^[0-9a-f]{40}$/i.test(commit) ? commit.toLowerCase() : null
+}
+
+function readCommitFromGitDir(gitDir) {
+  try {
+    const head = fs.readFileSync(`${gitDir}/HEAD`, 'utf8').trim()
+    const directCommit = normalizeCommit(head)
+    if (directCommit) return directCommit
+
+    if (!head.startsWith('ref: ')) return null
+
+    const ref = head.slice(5).trim()
+    try {
+      const refCommit = normalizeCommit(fs.readFileSync(`${gitDir}/${ref}`, 'utf8'))
+      if (refCommit) return refCommit
+    } catch {
+      // The ref may be packed instead of stored as a loose ref.
+    }
+
+    try {
+      const packedRefs = fs.readFileSync(`${gitDir}/packed-refs`, 'utf8')
+      for (const line of packedRefs.split('\n')) {
+        const trimmed = line.trim()
+        if (!trimmed || trimmed.startsWith('#') || trimmed.startsWith('^')) continue
+        const [sha, packedRef] = trimmed.split(/\s+/, 2)
+        if (packedRef === ref) {
+          const packedCommit = normalizeCommit(sha)
+          if (packedCommit) return packedCommit
+        }
+      }
+    } catch {
+      // No packed refs file is also a valid Git layout.
+    }
+  } catch {
+    return null
+  }
+
+  return null
+}
+
+function resolveGitCommit() {
+  for (const value of [
+    process.env.GIZBAR_COMMIT_SHA,
+    process.env.GITHUB_SHA
+  ]) {
+    const commit = normalizeCommit(value)
+    if (commit) return commit
+  }
+
+  const gitDirs = [...new Set([
+    '/app/live/.git',
+    '/app/.git',
+    `${process.cwd()}/.git`
+  ])]
+
+  for (const gitDir of gitDirs) {
+    const commit = readCommitFromGitDir(gitDir)
+    if (commit) return commit
+  }
+
+  return null
+}
+
+const GIT_COMMIT = resolveGitCommit()
+const COMMIT_SHORT = GIT_COMMIT ? GIT_COMMIT.slice(0, 7) : 'unknown'
+const STARTUP_NOTICE_TEXT = [
+  '✅ הגיזבר עודכן והשרת עלה מחדש.',
+  `🔖 Commit: ${COMMIT_SHORT}`
+].join('\n')
 
 process.title = 'gizbar:starting'
 
 fs.mkdirSync(DATA_DIR, { recursive: true })
+
+if (!GIT_COMMIT) {
+  console.error('⚠️ לא ניתן לזהות את commit ההפעלה; הודעת העדכון תסומן כ-unknown.')
+}
 
 function loadConfig() {
   try {
@@ -161,17 +236,19 @@ async function sendStartupNotice() {
             sentAt: new Date().toISOString(),
             target,
             messageId,
-            verified
+            verified,
+            commit: GIT_COMMIT,
+            commitShort: COMMIT_SHORT
           }
           saveConfig(config)
 
           const targetType = target.endsWith('@lid') ? 'Message Yourself LID' : 'PN fallback'
           if (verified) {
             process.title = 'gizbar:notified'
-            console.log(`✅ STARTUP_NOTICE_VERIFIED דרך ${targetType}; id=${messageId}`)
+            console.log(`✅ STARTUP_NOTICE_VERIFIED דרך ${targetType}; commit=${COMMIT_SHORT}; id=${messageId}`)
           } else {
             process.title = 'gizbar:sent'
-            console.log(`📨 הודעת startup נשלחה דרך ${targetType}, אך echo לא התקבל; id=${messageId || 'unknown'}`)
+            console.log(`📨 הודעת startup נשלחה דרך ${targetType}, אך echo לא התקבל; commit=${COMMIT_SHORT}; id=${messageId || 'unknown'}`)
           }
           return
         } catch (err) {
@@ -190,7 +267,7 @@ async function sendStartupNotice() {
 
 client.on('ready', () => {
   process.title = 'gizbar:ready'
-  console.log(`\n✅ הגיזבר מחובר ומוכן [${DIAG_MARKER}]`)
+  console.log(`\n✅ הגיזבר מחובר ומוכן [${DIAG_MARKER}] commit=${COMMIT_SHORT}`)
   console.log('ממשק המנהל פעיל רק בצ׳אט Message Yourself.')
   void sendStartupNotice()
 })
