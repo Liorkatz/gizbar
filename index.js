@@ -1,11 +1,11 @@
 const { Client, LocalAuth } = require('whatsapp-web.js')
 const qrcode = require('qrcode-terminal')
 const fs = require('fs')
-const crypto = require('crypto')
 
 const DATA_DIR = '/app/data'
 const CONFIG_FILE = `${DATA_DIR}/config.json`
-const DIAG_MARKER = 'GIZBAR-NOTIFY-RETRY-2026-09-03'
+const AUTH_SESSION_DIR = '/app/.wwebjs_auth/session'
+const DIAG_MARKER = 'GIZBAR-UPDATE-NOTIFY-V2-2026-09-03'
 
 fs.mkdirSync(DATA_DIR, { recursive: true })
 
@@ -14,10 +14,13 @@ function loadConfig() {
     const parsed = JSON.parse(fs.readFileSync(CONFIG_FILE, 'utf8'))
     return {
       connectedGroups: Array.isArray(parsed.connectedGroups) ? parsed.connectedGroups : [],
-      adminSelfId: typeof parsed.adminSelfId === 'string' ? parsed.adminSelfId : null
+      adminSelfId: typeof parsed.adminSelfId === 'string' ? parsed.adminSelfId : null,
+      lastStartupNotice: parsed.lastStartupNotice && typeof parsed.lastStartupNotice === 'object'
+        ? parsed.lastStartupNotice
+        : null
     }
   } catch {
-    return { connectedGroups: [], adminSelfId: null }
+    return { connectedGroups: [], adminSelfId: null, lastStartupNotice: null }
   }
 }
 
@@ -27,23 +30,34 @@ function saveConfig(config) {
   fs.renameSync(tmp, CONFIG_FILE)
 }
 
-function currentCodeHash() {
-  try {
-    return crypto.createHash('sha256').update(fs.readFileSync(__filename)).digest('hex')
-  } catch {
-    return null
-  }
-}
-
 function sleep(ms) {
   return new Promise(resolve => setTimeout(resolve, ms))
 }
 
+function clearStaleChromiumLocks() {
+  const lockNames = ['SingletonSocket', 'SingletonCookie', 'SingletonLock']
+  let removed = 0
+
+  for (const name of lockNames) {
+    const filePath = `${AUTH_SESSION_DIR}/${name}`
+    try {
+      fs.rmSync(filePath, { force: true })
+      if (!fs.existsSync(filePath)) removed += 1
+    } catch (err) {
+      console.error(`⚠️ לא ניתן לנקות ${filePath}:`, err?.message || err)
+    }
+  }
+
+  if (removed > 0) {
+    console.log('🧹 נוקו קבצי Chromium Singleton לפני ההפעלה.')
+  }
+}
+
 let config = loadConfig()
 let pendingGroupSelection = null
-let restartScheduled = false
 let startupNoticeSent = false
-let codeHash = currentCodeHash()
+let startupNoticeInFlight = false
+let shuttingDown = false
 
 function rememberSelfId(selfId) {
   if (!selfId || config.adminSelfId === selfId) return
@@ -52,18 +66,7 @@ function rememberSelfId(selfId) {
   console.log('💾 נשמר יעד Message Yourself לעדכוני מערכת.')
 }
 
-// Restart only when the actual file contents changed, not merely its mtime.
-fs.watchFile(__filename, { interval: 3000 }, () => {
-  if (restartScheduled) return
-
-  const nextHash = currentCodeHash()
-  if (!nextHash || nextHash === codeHash) return
-
-  codeHash = nextHash
-  restartScheduled = true
-  console.log('🔄 זוהה עדכון קוד אמיתי. מפעיל מחדש את הגיזבר...')
-  setTimeout(() => process.exit(0), 1000)
-})
+clearStaleChromiumLocks()
 
 const client = new Client({
   authStrategy: new LocalAuth({ dataPath: '/app/.wwebjs_auth' }),
@@ -87,36 +90,76 @@ client.on('authenticated', () => {
   console.log('\n🔐 WhatsApp אישר את ההתחברות')
 })
 
-async function sendStartupNotice() {
-  if (startupNoticeSent) return
-
-  const pnId = client.info?.wid?._serialized || null
-  const targets = [...new Set([pnId, config.adminSelfId].filter(Boolean))]
-
-  if (!targets.length) {
-    console.log('ℹ️ אין עדיין יעד שמור להודעת startup.')
-    return
+async function verifySentMessage(sentMessage) {
+  const messageId = sentMessage?.id?._serialized || null
+  if (!messageId || typeof client.getMessageById !== 'function') {
+    return { messageId, verified: false }
   }
 
-  const message = '✅ הגיזבר עודכן והשרת עלה מחדש.'
-  const delays = [5000, 10000, 20000]
+  await sleep(1500)
 
-  for (const delay of delays) {
-    await sleep(delay)
+  try {
+    const fetched = await client.getMessageById(messageId)
+    return {
+      messageId,
+      verified: Boolean(fetched?.fromMe)
+    }
+  } catch (err) {
+    console.error('⚠️ לא ניתן לאמת את הודעת ה-startup:', err?.message || err)
+    return { messageId, verified: false }
+  }
+}
 
-    for (const target of targets) {
-      try {
-        await client.sendMessage(target, message)
-        startupNoticeSent = true
-        console.log(`📨 נשלחה הודעת עדכון למנהל דרך ${target.endsWith('@lid') ? 'LID' : 'PN'}.`)
-        return
-      } catch (err) {
-        console.error(`❌ ניסיון startup נכשל עבור ${target}:`, err?.message || err)
+async function sendStartupNotice() {
+  if (startupNoticeSent || startupNoticeInFlight) return
+  startupNoticeInFlight = true
+
+  try {
+    const pnId = client.info?.wid?._serialized || null
+    const targets = [...new Set([config.adminSelfId, pnId].filter(Boolean))]
+
+    if (!targets.length) {
+      console.error('❌ אין יעד Message Yourself שמור להודעת עדכון.')
+      return
+    }
+
+    const message = '✅ הגיזבר עודכן והשרת עלה מחדש.'
+    const retryDelays = [3000, 7000, 15000]
+
+    for (const delay of retryDelays) {
+      await sleep(delay)
+
+      for (const target of targets) {
+        try {
+          const sent = await client.sendMessage(target, message)
+          const verification = await verifySentMessage(sent)
+
+          startupNoticeSent = true
+          config.lastStartupNotice = {
+            sentAt: new Date().toISOString(),
+            target,
+            messageId: verification.messageId,
+            verified: verification.verified
+          }
+          saveConfig(config)
+
+          const targetType = target.endsWith('@lid') ? 'Message Yourself LID' : 'PN fallback'
+          if (verification.verified) {
+            console.log(`✅ STARTUP_NOTICE_VERIFIED דרך ${targetType}; id=${verification.messageId}`)
+          } else {
+            console.log(`📨 הודעת startup נשלחה דרך ${targetType}; id=${verification.messageId || 'unknown'}`)
+          }
+          return
+        } catch (err) {
+          console.error(`❌ ניסיון startup נכשל עבור ${target}:`, err?.message || err)
+        }
       }
     }
-  }
 
-  console.error('❌ כל ניסיונות שליחת הודעת startup נכשלו.')
+    console.error('❌ כל ניסיונות שליחת הודעת startup נכשלו.')
+  } finally {
+    startupNoticeInFlight = false
+  }
 }
 
 client.on('ready', () => {
@@ -131,6 +174,34 @@ client.on('auth_failure', msg => {
 
 client.on('disconnected', reason => {
   console.error('❌ WhatsApp נותק:', reason)
+})
+
+async function gracefulShutdown(signal) {
+  if (shuttingDown) return
+  shuttingDown = true
+  console.log(`🛑 התקבל ${signal}. סוגר WhatsApp/Chromium בצורה מסודרת...`)
+
+  const forceExit = setTimeout(() => {
+    console.error('⚠️ סגירה מסודרת ארכה יותר מדי; יוצא בכוח.')
+    process.exit(0)
+  }, 8000)
+  forceExit.unref()
+
+  try {
+    await client.destroy()
+  } catch (err) {
+    console.error('⚠️ שגיאה בסגירת WhatsApp/Chromium:', err?.message || err)
+  }
+
+  process.exit(0)
+}
+
+process.once('SIGTERM', () => {
+  void gracefulShutdown('SIGTERM')
+})
+
+process.once('SIGINT', () => {
+  void gracefulShutdown('SIGINT')
 })
 
 function mainMenu() {
@@ -340,5 +411,5 @@ client.on('message_create', async msg => {
 
 client.initialize().catch(err => {
   console.error('❌ שגיאת הפעלה:', err)
-  process.exitCode = 1
+  setTimeout(() => process.exit(1), 250)
 })
