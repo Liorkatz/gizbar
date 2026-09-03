@@ -36,23 +36,28 @@ fs.readFileSync = function patchedReadFileSync(path, ...args) {
   source = source
     .replace("return `#${x.id} ${g}${x.debtorName} → ${x.creditorName}: ${kindText(x)}`", "return `חוב ${x.id} ${g}${x.debtorName} → ${x.creditorName}: ${kindText(x)}`")
     .replace("return `P#${x.id} ${g}${d}`", "return `בקשה ${x.id} ${g}${d}`")
-    .replace("'פעולות: *הקפץ P#* | *אשר P#* | *דחה P#*\\n0. חזרה'", "'פעולות: *הקפץ 3* | *אשר 3* | *דחה 3* (לפי מספר הבקשה)\\n0. חזרה'")
+    .replace("'פעולות: *הקפץ P#* | *אשר P#* | *דחה P#*\\n0. חזרה'", "'פעולות: *הקפץ בקשה 3* | *אשר 3* | *דחה 3*\\n0. חזרה'")
     .replace("const ref=x.obligationId?` חוב #${x.obligationId}`:x.pendingId?` בקשה P#${x.pendingId}`:''", "const ref=x.obligationId?` חוב ${x.obligationId}`:x.pendingId?` בקשה ${x.pendingId}`:''")
-    .replace("`מיון: *${sortMode}*\\nפקודות: *מחק #* | *הקפץ #* | *מיון*\\n0. חזרה`", "`מיון: *${({group:'לפי קבוצה',debtor:'לפי חייב',creditor:'לפי זכאי',kind:'לפי סוג',newest:'החדשים קודם',oldest:'הישנים קודם'})[sortMode] || sortMode}*\\nפקודות: *מחק 3* | *הקפץ 3* | *מיון* (לפי מספר החוב)\\n0. חזרה`")
-    .replace("'פקודה: *חדש #*\\n0. חזרה'", "'פקודה: *חדש 3* (לפי מספר החוב)\\n0. חזרה'")
+    .replace("`מיון: *${sortMode}*\\nפקודות: *מחק #* | *הקפץ #* | *מיון*\\n0. חזרה`", "`מיון: *${({group:'לפי קבוצה',debtor:'לפי חייב',creditor:'לפי זכאי',kind:'לפי סוג',newest:'החדשים קודם',oldest:'הישנים קודם'})[sortMode] || sortMode}*\\nפקודות: *מחק 3* | *הקפץ חוב 3* | *מיון*\\n0. חזרה`")
+    .replace("'פקודה: *חדש #*\\n0. חזרה'", "'פקודה: *חדש 3*\\n0. חזרה'")
     .replace("`✅ המיון שונה ל-*${sortMode}*.`", "`✅ המיון שונה ל-*${({group:'לפי קבוצה',debtor:'לפי חייב',creditor:'לפי זכאי',kind:'לפי סוג',newest:'החדשים קודם',oldest:'הישנים קודם'})[sortMode] || sortMode}*.`")
     .replace("'• *מחק #* — מחיקת חוב בשקט.'", "'• *מחק 3* — מחיקת חוב לפי המספר שלו.'")
     .replace("'• *חדש #* — חידוש חוב שנסגר/נמחק.'", "'• *חדש 3* — חידוש חוב לפי המספר שלו.'")
-    .replace("'• *הקפץ #* — תזכורת לחוב בקבוצה.'", "'• *הקפץ 3* — תזכורת לחוב לפי המספר שלו.'")
-    .replace("'• *הקפץ P#* — בקשת אישור מחדש.'", "'• *הקפץ 3* — בקשת אישור מחדש מתוך מסך האישורים.'")
+    .replace("'• *הקפץ #* — תזכורת לחוב בקבוצה.'", "'• *הקפץ חוב 3* — תזכורת לחוב לפי המספר שלו.'")
+    .replace("'• *הקפץ P#* — בקשת אישור מחדש.'", "'• *הקפץ בקשה 3* — בקשת אישור מחדש.'")
     .replace("'• *אשר P#* / *דחה P#* — טיפול מנהל.'", "'• *אשר 3* / *דחה 3* — טיפול בבקשה לפי המספר שלה.'")
 
-  // Accept clean admin commands without # / P# as well as the old forms for
+  // Accept clean commands while preserving the old # / P# forms for
   // backwards compatibility.
   source = source
-    .replace("const b=text.match(/^הקפץ\\s+P#?(\\d+)$/u);", "const b=text.match(/^הקפץ\\s+(?:P#?)?(\\d+)$/u);")
-    .replace("const ap=text.match(/^אשר\\s+P#?(\\d+)$/u);", "const ap=text.match(/^אשר\\s+(?:P#?)?(\\d+)$/u);")
-    .replace("const rp=text.match(/^דחה\\s+P#?(\\d+)$/u);", "const rp=text.match(/^דחה\\s+(?:P#?)?(\\d+)$/u);")
+    .replace("const b=text.match(/^הקפץ\\s+P#?(\\d+)$/u);", "const b=text.match(/^הקפץ\\s+(?:בקשה\\s+|P#?)(\\d+)$/u);")
+    .replace("const bd=commandId(text,'הקפץ');", "const debtBump=text.match(/^הקפץ\\s+(?:חוב\\s+)?#?(\\d+)$/u); const bd=debtBump?Number(debtBump[1]):null;")
+    .replace("const ap=text.match(/^אשר\\s+P#?(\\d+)$/u);", "const ap=text.match(/^אשר\\s+(?:בקשה\\s+|P#?)?(\\d+)$/u);")
+    .replace("const rp=text.match(/^דחה\\s+P#?(\\d+)$/u);", "const rp=text.match(/^דחה\\s+(?:בקשה\\s+|P#?)?(\\d+)$/u);")
+
+  // Remove internal debt IDs from group reminders created from the admin
+  // panel. The ID remains visible only in the private management panel.
+  source = source.replace("await client.sendMessage(x.groupId,['🔔 *תזכורת לחוב פתוח*',`${x.debtorName} חייב ל${x.creditorName} ${kindText(x)}.`,`#${x.id}`].join('\\n'))", "await client.sendMessage(x.groupId,['🔔 *תזכורת לחוב פתוח*',`${x.debtorName} חייב ל${x.creditorName} ${kindText(x)}.`].join('\\n'))")
 
   // Every private-panel output is registered before WhatsApp emits
   // message_create. This prevents the panel from interpreting its own
