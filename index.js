@@ -6,7 +6,7 @@ const DATA_DIR = '/app/data'
 const CONFIG_FILE = `${DATA_DIR}/config.json`
 const LEDGER_FILE = `${DATA_DIR}/ledger.json`
 const AUTH_SESSION_DIR = '/app/.wwebjs_auth/session'
-const DIAG_MARKER = 'GIZBAR-LEDGER-V3-2026-09-03'
+const DIAG_MARKER = 'GIZBAR-LEDGER-V4-2026-09-03'
 
 function normalizeCommit(value) {
   const commit = typeof value === 'string' ? value.trim() : ''
@@ -306,6 +306,8 @@ function groupHelpText() {
     '• פתיחת חוב: *@שי חייב לי מלאה* / *אני חייב @שי 2 מלאות*',
     '• אפשר גם: *אני חייב ל @שי 2 מלאות*',
     '• הבוט סלחני לטעויות כתיב נפוצות ולרווחים מיותרים.',
+    '• אישור: *1* / *מאשר* — דחייה: *2* / *דוחה*',
+    '• אפשר לאשר מאוחר יותר ב-Reply להודעת האישור.',
     '• החזרה: *@שי החזיר מלאה ל@ליאור*',
     '• הצגת חובות: *גזבר חובות*'
   ].join('\n')
@@ -526,6 +528,64 @@ function createPending(action) {
   return pending
 }
 
+async function sendApprovalPrompt(groupId, pending, text) {
+  const sent = await client.sendMessage(groupId, text)
+  const messageId = sent?.id?._serialized || null
+  if (messageId) {
+    pending.approvalMessageId = messageId
+    saveLedger()
+  }
+  return sent
+}
+
+async function quotedMessageId(msg) {
+  if (!msg?.hasQuotedMsg || typeof msg.getQuotedMessage !== 'function') return null
+  try {
+    const quoted = await msg.getQuotedMessage()
+    return quoted?.id?._serialized || null
+  } catch {
+    return null
+  }
+}
+
+async function pendingForDebtor(groupId, senderId) {
+  const matches = []
+  for (const item of ledger.pending) {
+    if (item.groupId !== groupId || item.status !== 'pending') continue
+    if (await sameUser(senderId, item.debtorId)) matches.push(item)
+  }
+  return matches
+}
+
+function approvalDecision(text) {
+  const command = normalizedCommand(text)
+  if (command === '1' || command === 'מאשר' || command === 'מאשרת') {
+    return { action: 'approve', pendingId: null }
+  }
+  if (command === '2' || command === 'דוחה') {
+    return { action: 'reject', pendingId: null }
+  }
+
+  const legacy = command.match(/^(מאשר|מאשרת|דוחה)\s+(\d+)$/u)
+  if (!legacy) return null
+  return {
+    action: legacy[1] === 'דוחה' ? 'reject' : 'approve',
+    pendingId: Number(legacy[2])
+  }
+}
+
+function approvalPromptText(name, action) {
+  const prefix = action === 'return'
+    ? `⏳ ממתין לאישור של ${name} להחזרה.`
+    : `⏳ ממתין לאישור של ${name}.`
+  return [
+    prefix,
+    '*1. מאשר*',
+    '*2. דוחה*',
+    'אפשר גם לעשות Reply להודעה הזו ולכתוב *מאשר* או *דוחה*.'
+  ].join('\n')
+}
+
 function debtSummary(groupId) {
   const debts = activeObligations(groupId)
   if (!debts.length) return '✅ אין כרגע חובות פתוחים בקבוצה.'
@@ -593,10 +653,7 @@ async function handleCreate(groupId, senderId, msg, parsed) {
   }
 
   const pending = createPending({ action: 'create', ...details })
-  await client.sendMessage(
-    groupId,
-    `⏳ ממתין לאישור של ${details.debtorName}.\n*מאשר ${pending.id}* או *דוחה ${pending.id}*`
-  )
+  await sendApprovalPrompt(groupId, pending, approvalPromptText(details.debtorName, 'create'))
   return true
 }
 
@@ -669,25 +726,41 @@ async function handleReturn(groupId, senderId, msg, parsed) {
   }
 
   const pending = createPending({ action: 'return', ...details })
-  await client.sendMessage(
-    groupId,
-    `⏳ ממתין לאישור של ${details.debtorName} להחזרה.\n*מאשר ${pending.id}* או *דוחה ${pending.id}*`
-  )
+  await sendApprovalPrompt(groupId, pending, approvalPromptText(details.debtorName, 'return'))
   return true
 }
 
-async function handleApproval(groupId, senderId, text) {
-  const match = normalizedCommand(text).match(/^(מאשר|דוחה)\s+(\d+)$/u)
-  if (!match) return false
+async function handleApproval(groupId, senderId, msg, text) {
+  const decision = approvalDecision(text)
+  if (!decision) return false
 
-  const pendingId = Number(match[2])
-  const pending = ledger.pending.find(item =>
-    item.id === pendingId && item.groupId === groupId && item.status === 'pending'
-  )
+  let pending = null
 
-  if (!pending) {
-    await client.sendMessage(groupId, '❌ לא נמצא אישור ממתין במספר הזה.')
-    return true
+  if (decision.pendingId) {
+    pending = ledger.pending.find(item =>
+      item.id === decision.pendingId && item.groupId === groupId && item.status === 'pending'
+    ) || null
+    if (!pending) return false
+  } else {
+    const candidates = await pendingForDebtor(groupId, senderId)
+    if (!candidates.length) return false
+
+    const quotedId = await quotedMessageId(msg)
+    if (quotedId) {
+      pending = candidates.find(item => item.approvalMessageId === quotedId) || null
+      if (!pending) {
+        await client.sendMessage(groupId, '❌ ה-Reply לא מצביע על בקשת אישור פעילה שלך.')
+        return true
+      }
+    } else if (candidates.length === 1) {
+      pending = candidates[0]
+    } else {
+      await client.sendMessage(
+        groupId,
+        'יש לך כמה אישורים ממתינים. בצע Reply להודעת האישור הרצויה וכתוב *מאשר* או *דוחה*.'
+      )
+      return true
+    }
   }
 
   if (!await sameUser(senderId, pending.debtorId)) {
@@ -695,13 +768,15 @@ async function handleApproval(groupId, senderId, text) {
     return true
   }
 
-  if (match[1] === 'דוחה') {
+  const pendingId = pending.id
+
+  if (decision.action === 'reject') {
     pending.status = 'rejected'
     pending.resolvedAt = new Date().toISOString()
     pending.resolvedBy = senderId
     addHistory('rejected', { pendingId, groupId, actorId: senderId })
     saveLedger()
-    await client.sendMessage(groupId, `❌ בקשה #${pendingId} נדחתה.`)
+    await client.sendMessage(groupId, '❌ הבקשה נדחתה.')
     return true
   }
 
@@ -838,7 +913,7 @@ async function handleGroupMessage(msg) {
     return true
   }
 
-  if (await handleApproval(groupId, senderId, rawText)) return true
+  if (await handleApproval(groupId, senderId, msg, rawText)) return true
   if (await handleDelete(groupId, senderId, rawText)) return true
 
   const create = parseCreateCommand(rawText)
