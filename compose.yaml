@@ -4,6 +4,8 @@ services:
     container_name: gizbar
     restart: unless-stopped
     command: ["node", "/app/live/index.js"]
+    environment:
+      GIZBAR_COMMIT_SHA: ${GIZBAR_COMMIT_SHA:-}
     volumes:
       - .:/app/live:ro
       - gizbar_auth:/app/.wwebjs_auth
