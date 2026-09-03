@@ -4,8 +4,9 @@ const fs = require('fs')
 
 const DATA_DIR = '/app/data'
 const CONFIG_FILE = `${DATA_DIR}/config.json`
+const LEDGER_FILE = `${DATA_DIR}/ledger.json`
 const AUTH_SESSION_DIR = '/app/.wwebjs_auth/session'
-const DIAG_MARKER = 'GIZBAR-GROUP-HELP-V1-2026-09-03'
+const DIAG_MARKER = 'GIZBAR-LEDGER-V1-2026-09-03'
 
 function normalizeCommit(value) {
   const commit = typeof value === 'string' ? value.trim() : ''
@@ -30,17 +31,11 @@ function readPackedRef(gitDir, wantedRef) {
       const [sha, packedRef] = trimmed.split(/\s+/, 2)
       if (packedRef === wantedRef) return normalizeCommit(sha)
     }
-  } catch {
-    // No packed refs file is also a valid Git layout.
-  }
-
+  } catch {}
   return null
 }
 
 function readCommitFromGitDir(gitDir) {
-  // deploy-gizbar fetches origin/main and then checks out files without moving HEAD.
-  // Therefore the remote-tracking ref/FETCH_HEAD represents the deployed revision,
-  // while HEAD can legitimately remain on an older commit.
   const originMainRef = 'refs/remotes/origin/main'
   const originMainCommit = readCommitFile(`${gitDir}/${originMainRef}`) || readPackedRef(gitDir, originMainRef)
   if (originMainCommit) return originMainCommit
@@ -52,9 +47,7 @@ function readCommitFromGitDir(gitDir) {
     const head = fs.readFileSync(`${gitDir}/HEAD`, 'utf8').trim()
     const directCommit = normalizeCommit(head)
     if (directCommit) return directCommit
-
     if (!head.startsWith('ref: ')) return null
-
     const ref = head.slice(5).trim()
     return readCommitFile(`${gitDir}/${ref}`) || readPackedRef(gitDir, ref)
   } catch {
@@ -63,21 +56,12 @@ function readCommitFromGitDir(gitDir) {
 }
 
 function resolveGitCommit() {
-  for (const value of [
-    process.env.GIZBAR_COMMIT_SHA,
-    process.env.GITHUB_SHA
-  ]) {
+  for (const value of [process.env.GIZBAR_COMMIT_SHA, process.env.GITHUB_SHA]) {
     const commit = normalizeCommit(value)
     if (commit) return commit
   }
 
-  const gitDirs = [...new Set([
-    '/app/live/.git',
-    '/app/.git',
-    `${process.cwd()}/.git`
-  ])]
-
-  for (const gitDir of gitDirs) {
+  for (const gitDir of [...new Set(['/app/live/.git', '/app/.git', `${process.cwd()}/.git`])]) {
     const commit = readCommitFromGitDir(gitDir)
     if (commit) return commit
   }
@@ -93,12 +77,7 @@ const STARTUP_NOTICE_TEXT = [
 ].join('\n')
 
 process.title = 'gizbar:starting'
-
 fs.mkdirSync(DATA_DIR, { recursive: true })
-
-if (!GIT_COMMIT) {
-  console.error('⚠️ לא ניתן לזהות את commit ההפעלה; הודעת העדכון לא תישלח.')
-}
 
 function loadConfig() {
   try {
@@ -115,10 +94,36 @@ function loadConfig() {
   }
 }
 
-function saveConfig(config) {
+function saveConfig(value) {
   const tmp = `${CONFIG_FILE}.tmp`
-  fs.writeFileSync(tmp, JSON.stringify(config, null, 2), { mode: 0o600 })
+  fs.writeFileSync(tmp, JSON.stringify(value, null, 2), { mode: 0o600 })
   fs.renameSync(tmp, CONFIG_FILE)
+}
+
+function loadLedger() {
+  try {
+    const parsed = JSON.parse(fs.readFileSync(LEDGER_FILE, 'utf8'))
+    return {
+      nextId: Number.isInteger(parsed.nextId) && parsed.nextId > 0 ? parsed.nextId : 1,
+      obligations: Array.isArray(parsed.obligations) ? parsed.obligations : [],
+      pending: Array.isArray(parsed.pending) ? parsed.pending : [],
+      history: Array.isArray(parsed.history) ? parsed.history : []
+    }
+  } catch {
+    return { nextId: 1, obligations: [], pending: [], history: [] }
+  }
+}
+
+function saveLedger() {
+  const tmp = `${LEDGER_FILE}.tmp`
+  fs.writeFileSync(tmp, JSON.stringify(ledger, null, 2), { mode: 0o600 })
+  fs.renameSync(tmp, LEDGER_FILE)
+}
+
+function nextLedgerId() {
+  const id = ledger.nextId
+  ledger.nextId += 1
+  return id
 }
 
 function sleep(ms) {
@@ -126,26 +131,17 @@ function sleep(ms) {
 }
 
 function clearStaleChromiumLocks() {
-  const lockNames = ['SingletonSocket', 'SingletonCookie', 'SingletonLock']
-  let removed = 0
-
-  for (const name of lockNames) {
-    const filePath = `${AUTH_SESSION_DIR}/${name}`
+  for (const name of ['SingletonSocket', 'SingletonCookie', 'SingletonLock']) {
     try {
-      const existed = fs.existsSync(filePath)
-      fs.rmSync(filePath, { force: true })
-      if (existed && !fs.existsSync(filePath)) removed += 1
+      fs.rmSync(`${AUTH_SESSION_DIR}/${name}`, { force: true })
     } catch (err) {
-      console.error(`⚠️ לא ניתן לנקות ${filePath}:`, err?.message || err)
+      console.error(`⚠️ לא ניתן לנקות ${name}:`, err?.message || err)
     }
-  }
-
-  if (removed > 0) {
-    console.log('🧹 נוקו קבצי Chromium Singleton לפני ההפעלה.')
   }
 }
 
 let config = loadConfig()
+let ledger = loadLedger()
 let pendingGroupSelection = null
 let startupNoticeSent = false
 let startupNoticeInFlight = false
@@ -155,7 +151,6 @@ function rememberSelfId(selfId) {
   if (!selfId || config.adminSelfId === selfId) return
   config.adminSelfId = selfId
   saveConfig(config)
-  console.log('💾 נשמר יעד Message Yourself לעדכוני מערכת.')
 }
 
 clearStaleChromiumLocks()
@@ -165,11 +160,7 @@ const client = new Client({
   puppeteer: {
     headless: true,
     executablePath: '/usr/bin/chromium',
-    args: [
-      '--no-sandbox',
-      '--disable-setuid-sandbox',
-      '--disable-dev-shm-usage'
-    ]
+    args: ['--no-sandbox', '--disable-setuid-sandbox', '--disable-dev-shm-usage']
   }
 })
 
@@ -182,7 +173,7 @@ client.on('authenticated', () => {
   console.log('\n🔐 WhatsApp אישר את ההתחברות')
 })
 
-function waitForStartupEcho(target, timeoutMs = 12000) {
+function waitForStartupEcho(timeoutMs = 12000) {
   let timer = null
   let handler = null
 
@@ -196,7 +187,6 @@ function waitForStartupEcho(target, timeoutMs = 12000) {
     handler = msg => {
       if (!msg?.fromMe) return
       if ((msg.body || '').trim() !== STARTUP_NOTICE_TEXT) return
-
       finish(msg)
     }
 
@@ -209,8 +199,6 @@ function waitForStartupEcho(target, timeoutMs = 12000) {
     cancel() {
       if (timer) clearTimeout(timer)
       if (handler) client.removeListener('message_create', handler)
-      timer = null
-      handler = null
     }
   }
 }
@@ -222,31 +210,23 @@ async function sendStartupNotice() {
   try {
     if (!GIT_COMMIT) {
       process.title = 'gizbar:commit-missing'
-      console.error('❌ אין commit תקין להודעת העדכון; השליחה בוטלה.')
       return
     }
 
     const pnId = client.info?.wid?._serialized || null
     const targets = [...new Set([config.adminSelfId, pnId].filter(Boolean))]
-
     if (!targets.length) {
       process.title = 'gizbar:no-target'
-      console.error('❌ אין יעד Message Yourself שמור להודעת עדכון.')
       return
     }
 
-    const message = STARTUP_NOTICE_TEXT
-    const retryDelays = [3000, 7000, 15000]
-
-    for (const delay of retryDelays) {
+    for (const delay of [3000, 7000, 15000]) {
       await sleep(delay)
-
       for (const target of targets) {
-        const echoWaiter = waitForStartupEcho(target)
-
+        const waiter = waitForStartupEcho()
         try {
-          const sent = await client.sendMessage(target, message)
-          const echoed = await echoWaiter.promise
+          const sent = await client.sendMessage(target, STARTUP_NOTICE_TEXT)
+          const echoed = await waiter.promise
           const messageId = echoed?.id?._serialized || sent?.id?._serialized || null
           const verified = Boolean(echoed?.fromMe)
 
@@ -261,24 +241,17 @@ async function sendStartupNotice() {
           }
           saveConfig(config)
 
-          const targetType = target.endsWith('@lid') ? 'Message Yourself LID' : 'PN fallback'
-          if (verified) {
-            process.title = `gizbar:notified:${COMMIT_SHORT}`
-            console.log(`✅ STARTUP_NOTICE_VERIFIED דרך ${targetType}; commit=${COMMIT_SHORT}; id=${messageId}`)
-          } else {
-            process.title = `gizbar:sent:${COMMIT_SHORT}`
-            console.log(`📨 הודעת startup נשלחה דרך ${targetType}, אך echo לא התקבל; commit=${COMMIT_SHORT}; id=${messageId || 'unknown'}`)
-          }
+          process.title = verified ? `gizbar:notified:${COMMIT_SHORT}` : `gizbar:sent:${COMMIT_SHORT}`
+          console.log(`${verified ? '✅ STARTUP_NOTICE_VERIFIED' : '📨 STARTUP_NOTICE_SENT'} commit=${COMMIT_SHORT}`)
           return
         } catch (err) {
-          echoWaiter.cancel()
-          console.error(`❌ ניסיון startup נכשל עבור ${target}:`, err?.message || err)
+          waiter.cancel()
+          console.error('❌ ניסיון startup נכשל:', err?.message || err)
         }
       }
     }
 
     process.title = 'gizbar:notify-failed'
-    console.error('❌ כל ניסיונות שליחת הודעת startup נכשלו.')
   } finally {
     startupNoticeInFlight = false
   }
@@ -287,46 +260,29 @@ async function sendStartupNotice() {
 client.on('ready', () => {
   process.title = 'gizbar:ready'
   console.log(`\n✅ הגיזבר מחובר ומוכן [${DIAG_MARKER}] commit=${COMMIT_SHORT}`)
-  console.log('ממשק המנהל פעיל רק בצ׳אט Message Yourself.')
   void sendStartupNotice()
 })
 
-client.on('auth_failure', msg => {
-  console.error('❌ כשל באימות:', msg)
-})
-
-client.on('disconnected', reason => {
-  console.error('❌ WhatsApp נותק:', reason)
-})
+client.on('auth_failure', msg => console.error('❌ כשל באימות:', msg))
+client.on('disconnected', reason => console.error('❌ WhatsApp נותק:', reason))
 
 async function gracefulShutdown(signal) {
   if (shuttingDown) return
   shuttingDown = true
   process.title = 'gizbar:stopping'
-  console.log(`🛑 התקבל ${signal}. סוגר WhatsApp/Chromium בצורה מסודרת...`)
+  console.log(`🛑 התקבל ${signal}. סוגר בצורה מסודרת...`)
 
-  const forceExit = setTimeout(() => {
-    console.error('⚠️ סגירה מסודרת ארכה יותר מדי; יוצא בכוח.')
-    process.exit(0)
-  }, 8000)
+  const forceExit = setTimeout(() => process.exit(0), 8000)
   forceExit.unref()
 
   try {
     await client.destroy()
-  } catch (err) {
-    console.error('⚠️ שגיאה בסגירת WhatsApp/Chromium:', err?.message || err)
-  }
-
+  } catch {}
   process.exit(0)
 }
 
-process.once('SIGTERM', () => {
-  void gracefulShutdown('SIGTERM')
-})
-
-process.once('SIGINT', () => {
-  void gracefulShutdown('SIGINT')
-})
+process.once('SIGTERM', () => void gracefulShutdown('SIGTERM'))
+process.once('SIGINT', () => void gracefulShutdown('SIGINT'))
 
 function mainMenu() {
   return [
@@ -340,17 +296,18 @@ function mainMenu() {
     '6. ⚙️ הגדרות',
     '7. ❓ עזרה',
     '',
-    'שלח את מספר האפשרות הרצויה.',
-    'כתוב *גיזבר* בכל שלב כדי לחזור לתפריט הראשי.'
+    'שלח את מספר האפשרות הרצויה.'
   ].join('\n')
 }
 
 function groupHelpText() {
   return [
     '💼 *הגיזבר*',
-    'פקודות זמינות:',
-    '• *גזבר* / *גיזבר* – הצגת העזרה',
-    '• *עזרה* – הצגת העזרה'
+    '• פתיחת חוב: *@שי חייב ל@ליאור 1 מלאה*',
+    '• סוגים: *מלאה* / *מצומצמת*',
+    '• החזרה: *@שי החזיר מלאה ל@ליאור*',
+    '• הצגת חובות: *גזבר חובות*',
+    '• מחיקת חוב שלך: *גזבר מחק <מספר>*'
   ].join('\n')
 }
 
@@ -364,7 +321,6 @@ function menuChoice(text) {
     '6': 'הגדרות',
     '7': 'עזרה'
   }
-
   return choices[text] || text
 }
 
@@ -379,16 +335,7 @@ function getSelfTargetId(msg) {
   const author = msg.author
 
   if (to === me && remote === me) return me
-
-  if (
-    typeof to === 'string' &&
-    to.endsWith('@lid') &&
-    remote === to &&
-    author === to
-  ) {
-    return to
-  }
-
+  if (typeof to === 'string' && to.endsWith('@lid') && remote === to && author === to) return to
   return null
 }
 
@@ -396,145 +343,457 @@ function isGroupChatId(value) {
   return typeof value === 'string' && value.endsWith('@g.us')
 }
 
+function groupIdForMessage(msg) {
+  for (const value of [msg?.from, msg?.to, msg?.id?.remote]) {
+    if (isGroupChatId(value)) return value
+  }
+  return null
+}
+
+function senderIdForGroupMessage(msg) {
+  if (msg?.fromMe) return client.info?.wid?._serialized || null
+  return msg?.author || null
+}
+
 function normalizedCommand(text) {
   return (text || '').trim().replace(/[!?.,;:]+$/u, '').trim()
 }
 
-function isGroupHelpCommand(text) {
-  return ['גזבר', 'גיזבר', 'עזרה'].includes(normalizedCommand(text))
+function isConnectedGroup(groupId) {
+  return config.connectedGroups.some(item => item.id === groupId)
 }
 
-function diagnosticLog(eventName, msg, receivedAt = Date.now()) {
-  const text = normalizedCommand(msg?.body || '')
-  if (!['גיזבר', 'גזבר', 'עזרה'].includes(text)) return
+function extractId(value) {
+  if (!value) return null
+  if (typeof value === 'string') return value
+  return value._serialized || value.id?._serialized || null
+}
 
-  const messageTimeMs = Number.isFinite(msg?.timestamp) ? msg.timestamp * 1000 : null
+async function getMentionContacts(msg) {
+  const rawIds = Array.isArray(msg?.mentionedIds) ? msg.mentionedIds : []
+  const ids = rawIds.map(extractId).filter(Boolean)
 
-  console.log('🧪 GIZBAR_DIAG', {
-    event: eventName,
-    marker: DIAG_MARKER,
-    fromMe: msg.fromMe,
-    from: msg.from,
-    to: msg.to,
-    author: msg.author,
-    remote: msg.id?.remote,
-    selfTarget: getSelfTargetId(msg),
-    messageTimestamp: msg.timestamp,
-    receivedAt,
-    receiveDelayMs: messageTimeMs ? receivedAt - messageTimeMs : null
+  if (ids.length >= 2) {
+    return Promise.all(ids.slice(0, 2).map(id => client.getContactById(id)))
+  }
+
+  try {
+    const contacts = await msg.getMentions()
+    return Array.isArray(contacts) ? contacts.slice(0, 2) : []
+  } catch {
+    return []
+  }
+}
+
+function contactId(contact) {
+  return contact?.id?._serialized || null
+}
+
+function contactName(contact) {
+  return contact?.pushname || contact?.name || contact?.shortName || contact?.number || contactId(contact) || 'משתמש'
+}
+
+async function sameUser(idA, idB) {
+  if (!idA || !idB) return false
+  if (idA === idB) return true
+
+  try {
+    const [a, b] = await Promise.all([client.getContactById(idA), client.getContactById(idB)])
+    if (a?.number && b?.number && a.number === b.number) return true
+    return Boolean(a?.id?.user && b?.id?.user && a.id.user === b.id.user)
+  } catch {
+    return false
+  }
+}
+
+function parseCreateCommand(text) {
+  const cleaned = normalizedCommand(text)
+  if (!/\sחייב\s+ל@/u.test(cleaned)) return null
+  const tail = cleaned.match(/\s(\d+)\s+(מלאה|מצומצמת)$/u)
+  if (!tail) return null
+
+  const quantity = Number(tail[1])
+  if (!Number.isInteger(quantity) || quantity <= 0) return null
+  return { quantity, kind: tail[2] }
+}
+
+function parseReturnCommand(text) {
+  const cleaned = normalizedCommand(text)
+  const match = cleaned.match(/\sהחזיר\s+(מלאה|מצומצמת)\s+ל@/u)
+  if (!match) return null
+  return { kind: match[1] }
+}
+
+function activeObligations(groupId) {
+  return ledger.obligations.filter(item => item.groupId === groupId && item.status === 'active' && item.quantity > 0)
+}
+
+function addHistory(event, details) {
+  ledger.history.push({
+    id: nextLedgerId(),
+    event,
+    at: new Date().toISOString(),
+    ...details
   })
 }
 
-async function sendToSelf(selfId, text, eventStartedAt = null) {
-  const sendStartedAt = Date.now()
-  await client.sendMessage(selfId, text)
-  const sendFinishedAt = Date.now()
-
-  if (eventStartedAt) {
-    console.log('⏱️ GIZBAR_LATENCY', {
-      marker: DIAG_MARKER,
-      eventToSendStartMs: sendStartedAt - eventStartedAt,
-      sendMessageMs: sendFinishedAt - sendStartedAt,
-      totalHandlerMs: sendFinishedAt - eventStartedAt
-    })
+function saveObligation({ groupId, debtorId, debtorName, creditorId, creditorName, quantity, kind, createdBy }) {
+  const obligation = {
+    id: nextLedgerId(),
+    groupId,
+    debtorId,
+    debtorName,
+    creditorId,
+    creditorName,
+    quantity,
+    kind,
+    status: 'active',
+    createdBy,
+    createdAt: new Date().toISOString()
   }
+  ledger.obligations.push(obligation)
+  addHistory('created', { obligationId: obligation.id, groupId, actorId: createdBy })
+  saveLedger()
+  return obligation
+}
+
+function createPending(action) {
+  const pending = {
+    id: nextLedgerId(),
+    status: 'pending',
+    createdAt: new Date().toISOString(),
+    ...action
+  }
+  ledger.pending.push(pending)
+  addHistory('approval_requested', {
+    pendingId: pending.id,
+    groupId: pending.groupId,
+    actorId: pending.requestedBy,
+    action: pending.action
+  })
+  saveLedger()
+  return pending
+}
+
+function debtSummary(groupId) {
+  const debts = activeObligations(groupId)
+  if (!debts.length) return '✅ אין כרגע חובות פתוחים בקבוצה.'
+
+  const lines = debts.map(item =>
+    `#${item.id} ${item.debtorName} → ${item.creditorName}: ${item.quantity} ${item.kind}`
+  )
+  return ['📊 *חובות הקבוצה*', ...lines].join('\n')
+}
+
+async function handleCreate(groupId, senderId, msg, parsed) {
+  const contacts = await getMentionContacts(msg)
+  if (contacts.length < 2) {
+    await client.sendMessage(groupId, '❌ צריך לתייג את החייב ואת הזכאי.')
+    return true
+  }
+
+  const [debtor, creditor] = contacts
+  const debtorId = contactId(debtor)
+  const creditorId = contactId(creditor)
+  if (!debtorId || !creditorId || await sameUser(debtorId, creditorId)) {
+    await client.sendMessage(groupId, '❌ החייב והזכאי צריכים להיות שני אנשים שונים.')
+    return true
+  }
+
+  const details = {
+    groupId,
+    debtorId,
+    debtorName: contactName(debtor),
+    creditorId,
+    creditorName: contactName(creditor),
+    quantity: parsed.quantity,
+    kind: parsed.kind,
+    requestedBy: senderId
+  }
+
+  if (await sameUser(senderId, debtorId)) {
+    const obligation = saveObligation({ ...details, createdBy: senderId })
+    await client.sendMessage(
+      groupId,
+      `✅ נרשם: ${details.debtorName} חייב ל${details.creditorName} ${details.quantity} ${details.kind} (#${obligation.id})`
+    )
+    return true
+  }
+
+  const pending = createPending({ action: 'create', ...details })
+  await client.sendMessage(
+    groupId,
+    `⏳ ממתין לאישור של ${details.debtorName}.\n*מאשר ${pending.id}* או *דוחה ${pending.id}*`
+  )
+  return true
+}
+
+function applyReturn(details, actorId) {
+  const matches = activeObligations(details.groupId)
+    .filter(item =>
+      item.debtorId === details.debtorId &&
+      item.creditorId === details.creditorId &&
+      item.kind === details.kind
+    )
+    .sort((a, b) => a.id - b.id)
+
+  if (!matches.length) return null
+
+  const obligation = matches[0]
+  obligation.quantity -= 1
+  if (obligation.quantity <= 0) {
+    obligation.quantity = 0
+    obligation.status = 'returned'
+    obligation.closedAt = new Date().toISOString()
+  }
+
+  addHistory('returned', {
+    obligationId: obligation.id,
+    groupId: details.groupId,
+    actorId,
+    quantity: 1,
+    kind: details.kind
+  })
+  saveLedger()
+  return obligation
+}
+
+async function handleReturn(groupId, senderId, msg, parsed) {
+  const contacts = await getMentionContacts(msg)
+  if (contacts.length < 2) {
+    await client.sendMessage(groupId, '❌ צריך לתייג את מי שהחזיר ואת מי שקיבל.')
+    return true
+  }
+
+  const [debtor, creditor] = contacts
+  const details = {
+    groupId,
+    debtorId: contactId(debtor),
+    debtorName: contactName(debtor),
+    creditorId: contactId(creditor),
+    creditorName: contactName(creditor),
+    kind: parsed.kind,
+    requestedBy: senderId
+  }
+
+  if (await sameUser(senderId, details.debtorId)) {
+    const obligation = applyReturn(details, senderId)
+    await client.sendMessage(
+      groupId,
+      obligation
+        ? `✅ נרשמה החזרה: ${details.debtorName} החזיר ${details.kind} ל${details.creditorName}.`
+        : `❌ לא נמצא חוב ${details.kind} מתאים.`
+    )
+    return true
+  }
+
+  const exists = activeObligations(groupId).some(item =>
+    item.debtorId === details.debtorId &&
+    item.creditorId === details.creditorId &&
+    item.kind === details.kind
+  )
+  if (!exists) {
+    await client.sendMessage(groupId, `❌ לא נמצא חוב ${details.kind} מתאים.`)
+    return true
+  }
+
+  const pending = createPending({ action: 'return', ...details })
+  await client.sendMessage(
+    groupId,
+    `⏳ ממתין לאישור של ${details.debtorName} להחזרה.\n*מאשר ${pending.id}* או *דוחה ${pending.id}*`
+  )
+  return true
+}
+
+async function handleApproval(groupId, senderId, text) {
+  const match = normalizedCommand(text).match(/^(מאשר|דוחה)\s+(\d+)$/u)
+  if (!match) return false
+
+  const pendingId = Number(match[2])
+  const pending = ledger.pending.find(item =>
+    item.id === pendingId && item.groupId === groupId && item.status === 'pending'
+  )
+
+  if (!pending) {
+    await client.sendMessage(groupId, '❌ לא נמצא אישור ממתין במספר הזה.')
+    return true
+  }
+
+  if (!await sameUser(senderId, pending.debtorId)) {
+    await client.sendMessage(groupId, '❌ רק האדם שמופיע כחייב יכול לאשר או לדחות.')
+    return true
+  }
+
+  if (match[1] === 'דוחה') {
+    pending.status = 'rejected'
+    pending.resolvedAt = new Date().toISOString()
+    pending.resolvedBy = senderId
+    addHistory('rejected', { pendingId, groupId, actorId: senderId })
+    saveLedger()
+    await client.sendMessage(groupId, `❌ בקשה #${pendingId} נדחתה.`)
+    return true
+  }
+
+  pending.status = 'approved'
+  pending.resolvedAt = new Date().toISOString()
+  pending.resolvedBy = senderId
+
+  if (pending.action === 'create') {
+    const obligation = saveObligation({
+      groupId,
+      debtorId: pending.debtorId,
+      debtorName: pending.debtorName,
+      creditorId: pending.creditorId,
+      creditorName: pending.creditorName,
+      quantity: pending.quantity,
+      kind: pending.kind,
+      createdBy: pending.requestedBy
+    })
+    addHistory('approved', { pendingId, obligationId: obligation.id, groupId, actorId: senderId })
+    saveLedger()
+    await client.sendMessage(
+      groupId,
+      `✅ אושר ונרשם: ${pending.debtorName} חייב ל${pending.creditorName} ${pending.quantity} ${pending.kind} (#${obligation.id})`
+    )
+    return true
+  }
+
+  if (pending.action === 'return') {
+    const obligation = applyReturn(pending, senderId)
+    addHistory('approved', { pendingId, groupId, actorId: senderId })
+    saveLedger()
+    await client.sendMessage(
+      groupId,
+      obligation
+        ? `✅ ההחזרה אושרה: ${pending.debtorName} החזיר ${pending.kind} ל${pending.creditorName}.`
+        : '❌ החוב כבר לא קיים.'
+    )
+    return true
+  }
+
+  return true
+}
+
+async function handleDelete(groupId, senderId, text) {
+  const match = normalizedCommand(text).match(/^(?:גזבר|גיזבר)\s+מחק\s+(\d+)$/u)
+  if (!match) return false
+
+  const id = Number(match[1])
+  const obligation = ledger.obligations.find(item =>
+    item.id === id && item.groupId === groupId && item.status === 'active' && item.quantity > 0
+  )
+
+  if (!obligation) {
+    await client.sendMessage(groupId, '❌ לא נמצא חוב פתוח במספר הזה.')
+    return true
+  }
+
+  if (!await sameUser(senderId, obligation.debtorId)) {
+    await client.sendMessage(groupId, '❌ רק מי שחייב יכול למחוק את החוב שלו.')
+    return true
+  }
+
+  obligation.status = 'deleted'
+  obligation.deletedAt = new Date().toISOString()
+  obligation.deletedBy = senderId
+  addHistory('deleted', { obligationId: id, groupId, actorId: senderId })
+  saveLedger()
+  await client.sendMessage(groupId, `🗑️ חוב #${id} נמחק.`)
+  return true
 }
 
 async function showGroups(selfId) {
   const chats = await client.getChats()
-  const groups = chats
-    .filter(item => item.isGroup)
-    .sort((a, b) => (a.name || '').localeCompare(b.name || '', 'he'))
+  const groups = chats.filter(item => item.isGroup).sort((a, b) => (a.name || '').localeCompare(b.name || '', 'he'))
 
   if (!groups.length) {
     pendingGroupSelection = null
-    await sendToSelf(selfId, 'לא נמצאו קבוצות WhatsApp.')
+    await client.sendMessage(selfId, 'לא נמצאו קבוצות WhatsApp.')
     return
   }
 
-  pendingGroupSelection = groups.map(group => ({
-    id: group.id._serialized,
-    name: group.name || 'קבוצה ללא שם'
-  }))
-
+  pendingGroupSelection = groups.map(group => ({ id: group.id._serialized, name: group.name || 'קבוצה ללא שם' }))
   const lines = pendingGroupSelection.map((group, index) => `${index + 1}. ${group.name}`)
-
-  await sendToSelf(
-    selfId,
-    ['🔗 *חיבור קבוצה*', '', ...lines, '', 'שלח את מספר הקבוצה שברצונך לחבר.'].join('\n')
-  )
+  await client.sendMessage(selfId, ['🔗 *חיבור קבוצה*', '', ...lines, '', 'שלח את מספר הקבוצה שברצונך לחבר.'].join('\n'))
 }
 
 async function connectSelectedGroup(selfId, value) {
   if (!pendingGroupSelection) return false
-
   const number = Number(value)
   if (!Number.isInteger(number) || number < 1 || number > pendingGroupSelection.length) {
-    await sendToSelf(selfId, '❌ מספר קבוצה לא תקין. שלח מספר מהרשימה או כתוב *גיזבר* לביטול.')
+    await client.sendMessage(selfId, '❌ מספר קבוצה לא תקין.')
     return true
   }
 
   const group = pendingGroupSelection[number - 1]
   pendingGroupSelection = null
 
-  const exists = config.connectedGroups.some(item => item.id === group.id)
-
-  if (!exists) {
+  if (!config.connectedGroups.some(item => item.id === group.id)) {
     config.connectedGroups.push(group)
     saveConfig(config)
-    await sendToSelf(selfId, `✅ הקבוצה *${group.name}* חוברה להגיזבר.`)
+    await client.sendMessage(selfId, `✅ הקבוצה *${group.name}* חוברה להגיזבר.`)
   } else {
-    await sendToSelf(selfId, `ℹ️ הקבוצה *${group.name}* כבר מחוברת.`)
+    await client.sendMessage(selfId, `ℹ️ הקבוצה *${group.name}* כבר מחוברת.`)
   }
-
   return true
 }
 
 async function showConnectedGroups(selfId) {
   if (!config.connectedGroups.length) {
-    await sendToSelf(selfId, 'אין כרגע קבוצות מחוברות.')
+    await client.sendMessage(selfId, 'אין כרגע קבוצות מחוברות.')
     return
   }
-
   const lines = config.connectedGroups.map((group, index) => `${index + 1}. ${group.name}`)
-  await sendToSelf(selfId, ['👥 *קבוצות מחוברות*', '', ...lines].join('\n'))
+  await client.sendMessage(selfId, ['👥 *קבוצות מחוברות*', '', ...lines].join('\n'))
 }
 
-client.on('message', msg => {
-  diagnosticLog('message', msg)
-})
+async function handleGroupMessage(msg) {
+  const groupId = groupIdForMessage(msg)
+  if (!groupId || !isConnectedGroup(groupId)) return false
+
+  const senderId = senderIdForGroupMessage(msg)
+  const rawText = (msg.body || '').trim()
+  if (!senderId || !rawText) return true
+
+  const command = normalizedCommand(rawText)
+
+  if (['גזבר', 'גיזבר', 'עזרה'].includes(command)) {
+    await client.sendMessage(groupId, groupHelpText())
+    return true
+  }
+
+  if (command === 'גזבר חובות' || command === 'גיזבר חובות' || command === 'חובות') {
+    await client.sendMessage(groupId, debtSummary(groupId))
+    return true
+  }
+
+  if (await handleApproval(groupId, senderId, rawText)) return true
+  if (await handleDelete(groupId, senderId, rawText)) return true
+
+  const create = parseCreateCommand(rawText)
+  if (create) return handleCreate(groupId, senderId, msg, create)
+
+  const returned = parseReturnCommand(rawText)
+  if (returned) return handleReturn(groupId, senderId, msg, returned)
+
+  return true
+}
 
 client.on('message_create', async msg => {
-  const eventStartedAt = Date.now()
-
   try {
-    diagnosticLog('message_create', msg, eventStartedAt)
-
-    const rawText = (msg.body || '').trim()
-    if (!rawText) return
-
-    if (!msg.fromMe && isGroupChatId(msg.from) && isGroupHelpCommand(rawText)) {
-      const connected = config.connectedGroups.some(item => item.id === msg.from)
-      if (!connected) return
-
-      await client.sendMessage(msg.from, groupHelpText())
-      console.log('✅ GROUP_HELP_SENT', {
-        marker: DIAG_MARKER,
-        groupId: msg.from,
-        author: msg.author,
-        command: normalizedCommand(rawText),
-        responseMs: Date.now() - eventStartedAt
-      })
-      return
-    }
+    if (await handleGroupMessage(msg)) return
 
     const selfId = getSelfTargetId(msg)
     if (!selfId) return
     rememberSelfId(selfId)
 
-    if (normalizedCommand(rawText) === 'גיזבר' || normalizedCommand(rawText) === 'גזבר') {
+    const rawText = (msg.body || '').trim()
+    if (!rawText) return
+
+    const command = normalizedCommand(rawText)
+    if (command === 'גיזבר' || command === 'גזבר') {
       pendingGroupSelection = null
-      await sendToSelf(selfId, mainMenu(), eventStartedAt)
+      await client.sendMessage(selfId, mainMenu())
       return
     }
 
@@ -543,26 +802,16 @@ client.on('message_create', async msg => {
       return
     }
 
-    const text = menuChoice(normalizedCommand(rawText))
-
+    const text = menuChoice(command)
     if (text === 'עזרה') {
       pendingGroupSelection = null
-      await sendToSelf(selfId, mainMenu(), eventStartedAt)
-      return
-    }
-
-    if (text === 'חיבור קבוצה') {
+      await client.sendMessage(selfId, mainMenu())
+    } else if (text === 'חיבור קבוצה') {
       await showGroups(selfId)
-      return
-    }
-
-    if (text === 'קבוצות מחוברות') {
+    } else if (text === 'קבוצות מחוברות') {
       await showConnectedGroups(selfId)
-      return
-    }
-
-    if (['מצב חובות', 'אישורים ממתינים', 'היסטוריה', 'הגדרות'].includes(text)) {
-      await sendToSelf(selfId, '🚧 הפונקציה הזו תתווסף בשלב הבא.')
+    } else if (['מצב חובות', 'אישורים ממתינים', 'היסטוריה', 'הגדרות'].includes(text)) {
+      await client.sendMessage(selfId, '🚧 הפונקציה הזו תתווסף בשלב הבא.')
     }
   } catch (err) {
     console.error('❌ שגיאה בטיפול בהודעה:', err)
