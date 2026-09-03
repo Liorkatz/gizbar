@@ -417,9 +417,9 @@ function debtKindText(kind, quantity) {
 
 function parseCreateCommand(text) {
   const cleaned = normalizedCommand(text)
-  const full = /\sחייב\s+ל@/u.test(cleaned)
+  const full = /\sחייב\s+ל\s*@/u.test(cleaned)
   const owesMe = /\sחייב\s+לי(?:\s|$)/u.test(cleaned)
-  const iOwe = /^אני\s+חייב\s+ל@/u.test(cleaned)
+  const iOwe = /^אני\s+חייב\s+ל\s*@/u.test(cleaned)
   if (!full && !owesMe && !iOwe) return null
 
   const tail = cleaned.match(/\s(?:(\d+)\s+)?(מלאה|מלאות|מצומצמת|מצומצמות)$/u)
@@ -438,7 +438,7 @@ function parseCreateCommand(text) {
 
 function parseReturnCommand(text) {
   const cleaned = normalizedCommand(text)
-  const match = cleaned.match(/\sהחזיר\s+(מלאה|מצומצמת)\s+ל@/u)
+  const match = cleaned.match(/\sהחזיר\s+(מלאה|מצומצמת)\s+ל\s*@/u)
   if (!match) return null
   return { kind: match[1] }
 }
