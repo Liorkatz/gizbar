@@ -1,7 +1,7 @@
 const fs = require('fs')
 
 const RUNNER_PATH = '/app/live/runner.js'
-const GROUP_RETURNS_PATH = '/app/live/group_returns.js'
+const GROUP_HELP_PATH = '/app/live/group_help.js'
 const originalReadFileSync = fs.readFileSync.bind(fs)
 
 fs.readFileSync = function patchedReadFileSync(path, ...args) {
@@ -15,10 +15,9 @@ fs.readFileSync = function patchedReadFileSync(path, ...args) {
     throw new Error('Admin panel guard: state marker not found')
   }
 
-  // All messages emitted by the private admin panel go through adminSend().
-  // Their bodies are registered before WhatsApp emits message_create, so the
-  // panel can ignore its own output while still accepting messages the admin
-  // sends from Message Yourself (which are also fromMe=true).
+  // Every private-panel output is registered before WhatsApp emits
+  // message_create. This prevents the panel from interpreting its own
+  // responses as the admin's next menu choice.
   source = source.split('client.sendMessage(').join('adminSend(')
 
   const helper = `
@@ -80,4 +79,4 @@ fs.readFileSync = function patchedReadFileSync(path, ...args) {
   return source
 }
 
-require(GROUP_RETURNS_PATH)
+require(GROUP_HELP_PATH)
