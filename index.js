@@ -303,7 +303,7 @@ function mainMenu() {
 function groupHelpText() {
   return [
     '💼 *הגיזבר*',
-    '• פתיחת חוב: *@שי חייב לי מלאה* / *אני חייב ל@שי 2 מלאות*',
+    '• פתיחת חוב: *@שי חייב לי מלאה* / *אני חייב @שי 2 מלאות*',
     '• החזרה: *@שי החזיר מלאה ל@ליאור*',
     '• הצגת חובות: *גזבר חובות*'
   ].join('\n')
@@ -419,7 +419,7 @@ function parseCreateCommand(text) {
   const cleaned = normalizedCommand(text)
   const full = /\sחייב\s+ל\s*@/u.test(cleaned)
   const owesMe = /\sחייב\s+לי(?:\s|$)/u.test(cleaned)
-  const iOwe = /^אני\s+חייב\s+ל\s*@/u.test(cleaned)
+  const iOwe = /^אני\s+חייב\s+(?:ל\s*)?@/u.test(cleaned)
   if (!full && !owesMe && !iOwe) return null
 
   const tail = cleaned.match(/\s(?:(\d+)\s+)?(מלאה|מלאות|מצומצמת|מצומצמות)$/u)
