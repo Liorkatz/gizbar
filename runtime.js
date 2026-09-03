@@ -34,7 +34,7 @@ fs.readFileSync = function patchedReadFileSync(path, ...args) {
   // Human-facing labels: keep internal numeric IDs, but do not expose the
   // technical # / P# notation in the private admin panel.
   source = source
-    .replace("return `#${x.id} ${g}${x.debtorName} → ${x.creditorName}: ${kindText(x)}`", "return `חוב ${x.id} ${g}${x.debtorName} → ${x.creditorName}: ${kindText(x)}`")
+    .replace("return `#${x.id} ${g}${x.debtorName} → ${x.creditorName}: ${kindText(x)}`", "return `חוב ${x.id} ${g}${x.debtorName} → ${x.creditorName}: ${kindText(x)}${x.reason ? ` — סיבה: ${x.reason}` : ''}`")
     .replace("return `P#${x.id} ${g}${d}`", "return `בקשה ${x.id} ${g}${d}`")
     .replace("'פעולות: *הקפץ P#* | *אשר P#* | *דחה P#*\\n0. חזרה'", "'פעולות: *הקפץ 3* | *אשר 3* | *דחה 3*\\n0. חזרה'")
     .replace("const ref=x.obligationId?` חוב #${x.obligationId}`:x.pendingId?` בקשה P#${x.pendingId}`:''", "const ref=x.obligationId?` חוב ${x.obligationId}`:x.pendingId?` בקשה ${x.pendingId}`:''")
@@ -58,7 +58,7 @@ fs.readFileSync = function patchedReadFileSync(path, ...args) {
 
   // Remove internal debt IDs from group reminders created from the admin
   // panel. The ID remains visible only in the private management panel.
-  source = source.replace("await client.sendMessage(x.groupId,['🔔 *תזכורת לחוב פתוח*',`${x.debtorName} חייב ל${x.creditorName} ${kindText(x)}.`,`#${x.id}`].join('\\n'))", "await client.sendMessage(x.groupId,['🔔 *תזכורת לחוב פתוח*',`${x.debtorName} חייב ל${x.creditorName} ${kindText(x)}.`].join('\\n'))")
+  source = source.replace("await client.sendMessage(x.groupId,['🔔 *תזכורת לחוב פתוח*',`${x.debtorName} חייב ל${x.creditorName} ${kindText(x)}.`,`#${x.id}`].join('\\n'))", "await client.sendMessage(x.groupId,['🔔 *תזכורת לחוב פתוח*',`${x.debtorName} חייב ל${x.creditorName} ${kindText(x)}${x.reason ? ` — סיבה: ${x.reason}` : ''}.`].join('\\n'))")
 
   // Every private-panel output is registered before WhatsApp emits
   // message_create. This prevents the panel from interpreting its own
@@ -124,6 +124,7 @@ fs.readFileSync = function patchedReadFileSync(path, ...args) {
   console.log('✅ ADMIN_PANEL_SINGLE_GROUP_SHORTCUT_ACTIVE')
   console.log('✅ ADMIN_PANEL_HUMAN_IDS_ACTIVE')
   console.log('✅ ADMIN_PANEL_PENDING_SHORT_BUMP_ACTIVE')
+  console.log('✅ ADMIN_PANEL_REASON_DISPLAY_ACTIVE')
   return source
 }
 
