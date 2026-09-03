@@ -559,7 +559,6 @@ function applyReturn(details, actorId) {
 async function handleReturn(groupId, senderId, msg, parsed) {
   const contacts = await getMentionContacts(msg)
   if (contacts.length < 2) {
-    await client.sendMessage(groupId, '❌ צריך לתייג את מי שהחזיר ואת מי שקיבל.')
     return true
   }
 
