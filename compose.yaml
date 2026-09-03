@@ -3,9 +3,10 @@ services:
     build: .
     container_name: gizbar
     restart: unless-stopped
-    command: ["node", "/app/live/index.js"]
+    command: ["sh", "-c", "exec node /app/live/index.js >>/app/debug/runtime.log 2>&1"]
     volumes:
       - .:/app/live:ro
+      - /tmp/gizbar-debug:/app/debug
       - gizbar_auth:/app/.wwebjs_auth
       - gizbar_data:/app/data
 
