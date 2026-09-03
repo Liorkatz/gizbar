@@ -1,6 +1,14 @@
 const { Client, LocalAuth } = require('whatsapp-web.js')
+const fs = require('fs')
 
 const PHONE = '972502135064'
+const AUTH_SESSION_DIR = '/app/.wwebjs_auth/session'
+
+for (const name of ['SingletonSocket', 'SingletonCookie', 'SingletonLock']) {
+  try {
+    fs.rmSync(`${AUTH_SESSION_DIR}/${name}`, { force: true })
+  } catch {}
+}
 
 process.title = 'gizbar:pairing'
 
