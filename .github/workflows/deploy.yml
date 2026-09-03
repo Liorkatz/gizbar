@@ -17,13 +17,49 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          if [ -f .env ]; then
-            grep -v '^GIZBAR_COMMIT_SHA=' .env > .env.tmp || true
-          else
-            : > .env.tmp
+
+          stage_env() {
+            local dir="$1"
+            local env_file="$dir/.env"
+            local tmp_file="$dir/.env.gizbar.tmp"
+
+            if [ -f "$env_file" ]; then
+              grep -v '^GIZBAR_COMMIT_SHA=' "$env_file" > "$tmp_file" || true
+            else
+              : > "$tmp_file"
+            fi
+            printf 'GIZBAR_COMMIT_SHA=%s\n' "$GITHUB_SHA" >> "$tmp_file"
+            mv "$tmp_file" "$env_file"
+            echo "staged commit in $dir"
+          }
+
+          stage_env "$GITHUB_WORKSPACE"
+
+          found=0
+          while IFS= read -r compose_file; do
+            if ! grep -q 'container_name:[[:space:]]*gizbar' "$compose_file" 2>/dev/null; then
+              continue
+            fi
+
+            dir="$(dirname "$compose_file")"
+            echo "found gizbar compose project: $dir"
+
+            if [ "$dir" = "$GITHUB_WORKSPACE" ]; then
+              found=1
+              continue
+            fi
+
+            if [ -w "$dir" ]; then
+              stage_env "$dir"
+              found=1
+            else
+              echo "gizbar compose directory is not writable by runner: $dir"
+            fi
+          done < <(find /home /opt /srv /var/www -maxdepth 6 -type f \( -name compose.yaml -o -name docker-compose.yml -o -name docker-compose.yaml \) -readable 2>/dev/null | sort -u)
+
+          if [ "$found" -eq 0 ]; then
+            echo 'no additional writable gizbar compose project found; deploy workspace staging remains active'
           fi
-          printf 'GIZBAR_COMMIT_SHA=%s\n' "$GITHUB_SHA" >> .env.tmp
-          mv .env.tmp .env
 
       - name: Deploy to Raspberry Pi
         run: sudo /usr/local/sbin/deploy-gizbar
