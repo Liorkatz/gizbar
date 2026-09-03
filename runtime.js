@@ -15,6 +15,45 @@ fs.readFileSync = function patchedReadFileSync(path, ...args) {
     throw new Error('Admin panel guard: state marker not found')
   }
 
+  // If there is only one connected group, go straight to it instead of
+  // asking the admin to choose a group every time.
+  const chooseGroupNeedle = `  async function chooseGroup(target, action, label, allowAll=true) {
+    const gs = groups()
+    if (!gs.length) return client.sendMessage(target,'❌ אין קבוצות מחוברות.')
+    state = {mode:'select_group',action,allowAll}`
+  const chooseGroupReplacement = `  async function chooseGroup(target, action, label, allowAll=true) {
+    const gs = groups()
+    if (!gs.length) return client.sendMessage(target,'❌ אין קבוצות מחוברות.')
+    if (gs.length === 1) return runAction(target, action, gs[0].id)
+    state = {mode:'select_group',action,allowAll}`
+  if (!source.includes(chooseGroupNeedle)) {
+    throw new Error('Single-group shortcut: chooseGroup marker not found')
+  }
+  source = source.replace(chooseGroupNeedle, chooseGroupReplacement)
+
+  // Human-facing labels: keep internal numeric IDs, but do not expose the
+  // technical # / P# notation in the private admin panel.
+  source = source
+    .replace("return `#${x.id} ${g}${x.debtorName} → ${x.creditorName}: ${kindText(x)}`", "return `חוב ${x.id} ${g}${x.debtorName} → ${x.creditorName}: ${kindText(x)}`")
+    .replace("return `P#${x.id} ${g}${d}`", "return `בקשה ${x.id} ${g}${d}`")
+    .replace("'פעולות: *הקפץ P#* | *אשר P#* | *דחה P#*\\n0. חזרה'", "'פעולות: *הקפץ 3* | *אשר 3* | *דחה 3* (לפי מספר הבקשה)\\n0. חזרה'")
+    .replace("const ref=x.obligationId?` חוב #${x.obligationId}`:x.pendingId?` בקשה P#${x.pendingId}`:''", "const ref=x.obligationId?` חוב ${x.obligationId}`:x.pendingId?` בקשה ${x.pendingId}`:''")
+    .replace("`מיון: *${sortMode}*\\nפקודות: *מחק #* | *הקפץ #* | *מיון*\\n0. חזרה`", "`מיון: *${({group:'לפי קבוצה',debtor:'לפי חייב',creditor:'לפי זכאי',kind:'לפי סוג',newest:'החדשים קודם',oldest:'הישנים קודם'})[sortMode] || sortMode}*\\nפקודות: *מחק 3* | *הקפץ 3* | *מיון* (לפי מספר החוב)\\n0. חזרה`")
+    .replace("'פקודה: *חדש #*\\n0. חזרה'", "'פקודה: *חדש 3* (לפי מספר החוב)\\n0. חזרה'")
+    .replace("`✅ המיון שונה ל-*${sortMode}*.`", "`✅ המיון שונה ל-*${({group:'לפי קבוצה',debtor:'לפי חייב',creditor:'לפי זכאי',kind:'לפי סוג',newest:'החדשים קודם',oldest:'הישנים קודם'})[sortMode] || sortMode}*.`")
+    .replace("'• *מחק #* — מחיקת חוב בשקט.'", "'• *מחק 3* — מחיקת חוב לפי המספר שלו.'")
+    .replace("'• *חדש #* — חידוש חוב שנסגר/נמחק.'", "'• *חדש 3* — חידוש חוב לפי המספר שלו.'")
+    .replace("'• *הקפץ #* — תזכורת לחוב בקבוצה.'", "'• *הקפץ 3* — תזכורת לחוב לפי המספר שלו.'")
+    .replace("'• *הקפץ P#* — בקשת אישור מחדש.'", "'• *הקפץ 3* — בקשת אישור מחדש מתוך מסך האישורים.'")
+    .replace("'• *אשר P#* / *דחה P#* — טיפול מנהל.'", "'• *אשר 3* / *דחה 3* — טיפול בבקשה לפי המספר שלה.'")
+
+  // Accept clean admin commands without # / P# as well as the old forms for
+  // backwards compatibility.
+  source = source
+    .replace("const b=text.match(/^הקפץ\\s+P#?(\\d+)$/u);", "const b=text.match(/^הקפץ\\s+(?:P#?)?(\\d+)$/u);")
+    .replace("const ap=text.match(/^אשר\\s+P#?(\\d+)$/u);", "const ap=text.match(/^אשר\\s+(?:P#?)?(\\d+)$/u);")
+    .replace("const rp=text.match(/^דחה\\s+P#?(\\d+)$/u);", "const rp=text.match(/^דחה\\s+(?:P#?)?(\\d+)$/u);")
+
   // Every private-panel output is registered before WhatsApp emits
   // message_create. This prevents the panel from interpreting its own
   // responses as the admin's next menu choice.
@@ -76,6 +115,8 @@ fs.readFileSync = function patchedReadFileSync(path, ...args) {
   )
 
   console.log('✅ ADMIN_PANEL_SELF_MESSAGE_GUARD_ACTIVE')
+  console.log('✅ ADMIN_PANEL_SINGLE_GROUP_SHORTCUT_ACTIVE')
+  console.log('✅ ADMIN_PANEL_HUMAN_IDS_ACTIVE')
   return source
 }
 
