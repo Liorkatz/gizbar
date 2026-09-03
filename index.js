@@ -84,7 +84,7 @@ process.title = 'gizbar:starting'
 fs.mkdirSync(DATA_DIR, { recursive: true })
 
 if (!GIT_COMMIT) {
-  console.error('⚠️ לא ניתן לזהות את commit ההפעלה; הודעת העדכון תסומן כ-unknown.')
+  console.error('⚠️ לא ניתן לזהות את commit ההפעלה; הודעת העדכון לא תישלח.')
 }
 
 function loadConfig() {
@@ -207,6 +207,12 @@ async function sendStartupNotice() {
   startupNoticeInFlight = true
 
   try {
+    if (!GIT_COMMIT) {
+      process.title = 'gizbar:commit-missing'
+      console.error('❌ אין commit תקין להודעת העדכון; השליחה בוטלה.')
+      return
+    }
+
     const pnId = client.info?.wid?._serialized || null
     const targets = [...new Set([config.adminSelfId, pnId].filter(Boolean))]
 
@@ -244,10 +250,10 @@ async function sendStartupNotice() {
 
           const targetType = target.endsWith('@lid') ? 'Message Yourself LID' : 'PN fallback'
           if (verified) {
-            process.title = 'gizbar:notified'
+            process.title = `gizbar:notified:${COMMIT_SHORT}`
             console.log(`✅ STARTUP_NOTICE_VERIFIED דרך ${targetType}; commit=${COMMIT_SHORT}; id=${messageId}`)
           } else {
-            process.title = 'gizbar:sent'
+            process.title = `gizbar:sent:${COMMIT_SHORT}`
             console.log(`📨 הודעת startup נשלחה דרך ${targetType}, אך echo לא התקבל; commit=${COMMIT_SHORT}; id=${messageId || 'unknown'}`)
           }
           return
