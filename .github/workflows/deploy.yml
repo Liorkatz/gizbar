@@ -6,7 +6,7 @@ on:
 
 concurrency:
   group: gizbar-deploy
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   deploy:
@@ -15,3 +15,21 @@ jobs:
     steps:
       - name: Deploy to Raspberry Pi
         run: sudo /usr/local/sbin/deploy-gizbar
+
+      - name: Verify gizbar processes
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          for attempt in {1..12}; do
+            if pgrep -f 'node /app/live/index.js' >/dev/null && \
+               pgrep -f 'chromium.*--user-data-dir=/app/.wwebjs_auth/session' >/dev/null; then
+              echo 'gizbar Node and Chromium are running'
+              exit 0
+            fi
+            sleep 5
+          done
+
+          echo 'gizbar processes did not become ready in time'
+          ps -ef | grep -E 'node /app/live/index.js|chromium.*wwebjs_auth/session' | grep -v grep || true
+          exit 1
