@@ -13,8 +13,20 @@ jobs:
     runs-on: [self-hosted, gizbar]
     timeout-minutes: 5
     steps:
+      - name: Stage deployed commit
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -f .env ]; then
+            grep -v '^GIZBAR_COMMIT_SHA=' .env > .env.tmp || true
+          else
+            : > .env.tmp
+          fi
+          printf 'GIZBAR_COMMIT_SHA=%s\n' "$GITHUB_SHA" >> .env.tmp
+          mv .env.tmp .env
+
       - name: Deploy to Raspberry Pi
-        run: sudo GIZBAR_COMMIT_SHA="$GITHUB_SHA" /usr/local/sbin/deploy-gizbar
+        run: sudo /usr/local/sbin/deploy-gizbar
 
       - name: Verify private startup notification
         shell: bash
