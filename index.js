@@ -5,14 +5,49 @@ const fs = require('fs')
 const DATA_DIR = '/app/data'
 const CONFIG_FILE = `${DATA_DIR}/config.json`
 const AUTH_SESSION_DIR = '/app/.wwebjs_auth/session'
-const DIAG_MARKER = 'GIZBAR-UPDATE-NOTIFY-V5-2026-09-03'
+const DIAG_MARKER = 'GIZBAR-UPDATE-NOTIFY-V6-2026-09-03'
 
 function normalizeCommit(value) {
   const commit = typeof value === 'string' ? value.trim() : ''
   return /^[0-9a-f]{40}$/i.test(commit) ? commit.toLowerCase() : null
 }
 
+function readCommitFile(filePath) {
+  try {
+    const firstToken = fs.readFileSync(filePath, 'utf8').trim().split(/\s+/, 1)[0]
+    return normalizeCommit(firstToken)
+  } catch {
+    return null
+  }
+}
+
+function readPackedRef(gitDir, wantedRef) {
+  try {
+    const packedRefs = fs.readFileSync(`${gitDir}/packed-refs`, 'utf8')
+    for (const line of packedRefs.split('\n')) {
+      const trimmed = line.trim()
+      if (!trimmed || trimmed.startsWith('#') || trimmed.startsWith('^')) continue
+      const [sha, packedRef] = trimmed.split(/\s+/, 2)
+      if (packedRef === wantedRef) return normalizeCommit(sha)
+    }
+  } catch {
+    // No packed refs file is also a valid Git layout.
+  }
+
+  return null
+}
+
 function readCommitFromGitDir(gitDir) {
+  // deploy-gizbar fetches origin/main and then checks out files without moving HEAD.
+  // Therefore the remote-tracking ref/FETCH_HEAD represents the deployed revision,
+  // while HEAD can legitimately remain on an older commit.
+  const originMainRef = 'refs/remotes/origin/main'
+  const originMainCommit = readCommitFile(`${gitDir}/${originMainRef}`) || readPackedRef(gitDir, originMainRef)
+  if (originMainCommit) return originMainCommit
+
+  const fetchedCommit = readCommitFile(`${gitDir}/FETCH_HEAD`)
+  if (fetchedCommit) return fetchedCommit
+
   try {
     const head = fs.readFileSync(`${gitDir}/HEAD`, 'utf8').trim()
     const directCommit = normalizeCommit(head)
@@ -21,32 +56,10 @@ function readCommitFromGitDir(gitDir) {
     if (!head.startsWith('ref: ')) return null
 
     const ref = head.slice(5).trim()
-    try {
-      const refCommit = normalizeCommit(fs.readFileSync(`${gitDir}/${ref}`, 'utf8'))
-      if (refCommit) return refCommit
-    } catch {
-      // The ref may be packed instead of stored as a loose ref.
-    }
-
-    try {
-      const packedRefs = fs.readFileSync(`${gitDir}/packed-refs`, 'utf8')
-      for (const line of packedRefs.split('\n')) {
-        const trimmed = line.trim()
-        if (!trimmed || trimmed.startsWith('#') || trimmed.startsWith('^')) continue
-        const [sha, packedRef] = trimmed.split(/\s+/, 2)
-        if (packedRef === ref) {
-          const packedCommit = normalizeCommit(sha)
-          if (packedCommit) return packedCommit
-        }
-      }
-    } catch {
-      // No packed refs file is also a valid Git layout.
-    }
+    return readCommitFile(`${gitDir}/${ref}`) || readPackedRef(gitDir, ref)
   } catch {
     return null
   }
-
-  return null
 }
 
 function resolveGitCommit() {
