@@ -1,0 +1,63 @@
+name: Pi disk audit
+
+on:
+  push:
+    branches: [pi-audit-final]
+
+jobs:
+  audit:
+    runs-on: [self-hosted, gizbar]
+    timeout-minutes: 5
+    steps:
+      - name: Read-only disk audit
+        shell: bash
+        run: |
+          set -u
+          echo '=== HOST ==='
+          hostname
+          uname -a
+          echo
+          echo '=== FILESYSTEM ==='
+          df -hT /
+          echo
+          echo '=== TOP LEVEL / ==='
+          sudo du -xhd1 / 2>/dev/null | sort -h | tail -n 20
+          echo
+          echo '=== /home ==='
+          sudo du -xhd2 /home 2>/dev/null | sort -h | tail -n 30
+          echo
+          echo '=== /var ==='
+          sudo du -xhd2 /var 2>/dev/null | sort -h | tail -n 30
+          echo
+          echo '=== /opt ==='
+          sudo du -xhd2 /opt 2>/dev/null | sort -h | tail -n 20
+          echo
+          echo '=== /tmp ==='
+          sudo du -xhd2 /tmp 2>/dev/null | sort -h | tail -n 20
+          echo
+          echo '=== DOCKER ==='
+          sudo docker system df -v 2>/dev/null || true
+          echo
+          echo '=== DOCKER IMAGES ==='
+          sudo docker image ls --format '{{.Repository}}:{{.Tag}} {{.ID}} {{.Size}} {{.CreatedSince}}' 2>/dev/null || true
+          echo
+          echo '=== STOPPED CONTAINERS ==='
+          sudo docker ps -a --filter status=exited --format '{{.Names}} {{.Image}} {{.Status}}' 2>/dev/null || true
+          echo
+          echo '=== DANGLING IMAGES ==='
+          sudo docker image ls -f dangling=true --format '{{.ID}} {{.Size}} {{.CreatedSince}}' 2>/dev/null || true
+          echo
+          echo '=== JOURNAL ==='
+          sudo journalctl --disk-usage 2>/dev/null || true
+          echo
+          echo '=== APT CACHE ==='
+          sudo du -sh /var/cache/apt/archives 2>/dev/null || true
+          echo
+          echo '=== LARGE LOGS >20M ==='
+          sudo find /var/log -xdev -type f -size +20M -printf '%s %p\n' 2>/dev/null | sort -n | tail -n 30
+          echo
+          echo '=== LARGE FILES >100M (selected safe metadata only) ==='
+          sudo find /home /var /opt /tmp -xdev -type f -size +100M -printf '%s %TY-%Tm-%Td %p\n' 2>/dev/null | sort -n | tail -n 50
+          echo
+          echo '=== OLD TMP FILES >7D ==='
+          sudo find /tmp -xdev -type f -mtime +7 -printf '%s %TY-%Tm-%Td %p\n' 2>/dev/null | sort -n | tail -n 50
