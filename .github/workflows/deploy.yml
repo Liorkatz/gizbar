@@ -32,11 +32,16 @@ jobs:
 
           for attempt in {1..100}; do
             if pgrep -f "gizbar:notified:${short_sha}" >/dev/null; then
-              echo "gizbar ready and private update notification verified for ${short_sha}"
+              echo "gizbar ready and private update notification echo-verified for ${short_sha}"
               exit 0
             fi
 
-            if pgrep -f 'gizbar:commit-missing|gizbar:no-target|gizbar:notify-failed|gizbar:sent:' >/dev/null; then
+            if pgrep -f "gizbar:sent:${short_sha}" >/dev/null && grep -q "STARTUP_NOTICE_SENT commit=${short_sha}" /tmp/gizbar-debug/runtime.log 2>/dev/null; then
+              echo "gizbar ready and private update notification send-confirmed for ${short_sha}"
+              exit 0
+            fi
+
+            if pgrep -f 'gizbar:commit-missing|gizbar:no-target|gizbar:notify-failed' >/dev/null; then
               echo 'gizbar reported a startup/notification failure'
               tail -n 200 /tmp/gizbar-debug/runtime.log 2>/dev/null || true
               exit 1
@@ -51,7 +56,7 @@ jobs:
             sleep 1
           done
 
-          echo 'gizbar did not reach ready + verified private notification in time'
+          echo 'gizbar did not reach ready + private notification confirmation in time'
           ps -ef | grep -E 'gizbar:|node /app/live/index.js|chromium.*wwebjs_auth/session' | grep -v grep || true
           tail -n 240 /tmp/gizbar-debug/runtime.log 2>/dev/null || true
           exit 1
