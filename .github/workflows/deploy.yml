@@ -13,24 +13,57 @@ jobs:
     runs-on: [self-hosted, gizbar]
     timeout-minutes: 5
     steps:
+      - name: Diagnose current bot
+        shell: bash
+        run: |
+          echo '=== container before deploy ==='
+          sudo docker ps -a --filter name=^/gizbar$ --format 'table {{.Names}}\t{{.Status}}' || true
+          echo '=== recent gizbar logs before deploy ==='
+          sudo docker logs --tail 120 gizbar 2>&1 || true
+
       - name: Deploy to Raspberry Pi
         run: sudo /usr/local/sbin/deploy-gizbar
 
-      # Code-only updates reuse the existing Docker image; the Pi wrapper performs the restart.
-      - name: Verify deployment started
+      - name: Verify WhatsApp ready
         shell: bash
         run: |
           set -euo pipefail
 
-          for attempt in {1..15}; do
-            if pgrep -f 'gizbar:starting|gizbar:ready|gizbar:notified:|gizbar:sent:' >/dev/null && \
-               pgrep -f 'chromium.*--user-data-dir=/app/.wwebjs_auth/session' >/dev/null; then
-              echo "gizbar deployment started for commit ${GITHUB_SHA:0:7}; private update notification continues asynchronously"
+          short_sha="${GITHUB_SHA:0:7}"
+
+          for attempt in {1..60}; do
+            if pgrep -f "gizbar:notified:${short_sha}" >/dev/null; then
+              echo "gizbar is ready and private update notification verified for ${short_sha}"
               exit 0
             fi
+
+            if pgrep -f 'gizbar:ready' >/dev/null; then
+              echo "gizbar reached WhatsApp ready state for ${short_sha}; waiting briefly for private update notification"
+              for notice_attempt in {1..20}; do
+                if pgrep -f "gizbar:notified:${short_sha}" >/dev/null; then
+                  echo "private update notification verified for ${short_sha}"
+                  exit 0
+                fi
+                if pgrep -f 'gizbar:commit-missing|gizbar:no-target|gizbar:notify-failed|gizbar:sent:' >/dev/null; then
+                  break
+                fi
+                sleep 1
+              done
+              echo 'WhatsApp is ready but private update notification was not verified.'
+              sudo docker logs --tail 120 gizbar 2>&1 || true
+              exit 1
+            fi
+
+            if pgrep -f 'gizbar:commit-missing|gizbar:no-target|gizbar:notify-failed|gizbar:sent:' >/dev/null; then
+              echo 'gizbar reported a startup/notification failure'
+              sudo docker logs --tail 120 gizbar 2>&1 || true
+              exit 1
+            fi
+
             sleep 1
           done
 
-          echo 'gizbar/Chromium did not start in time'
-          ps -ef | grep -E 'gizbar:|node /app/live/index.js|chromium.*wwebjs_auth/session' | grep -v grep || true
+          echo 'gizbar never reached WhatsApp ready state'
+          sudo docker ps -a --filter name=^/gizbar$ --format 'table {{.Names}}\t{{.Status}}' || true
+          sudo docker logs --tail 160 gizbar 2>&1 || true
           exit 1
