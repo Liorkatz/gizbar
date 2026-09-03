@@ -17,31 +17,33 @@ jobs:
         shell: bash
         run: |
           echo '=== processes before deploy ==='
-          ps -ef | grep -E 'gizbar:|node /app/live/index.js|node /app/live/pair.js|chromium.*wwebjs_auth/session' | grep -v grep || true
+          ps -ef | grep -E 'gizbar:|node /app/live/index.js|chromium.*wwebjs_auth/session' | grep -v grep || true
           echo '=== runtime log before deploy ==='
-          tail -n 80 /tmp/gizbar-debug/runtime.log 2>/dev/null || true
+          tail -n 120 /tmp/gizbar-debug/runtime.log 2>/dev/null || true
 
       - name: Deploy to Raspberry Pi
         run: sudo /usr/local/sbin/deploy-gizbar
 
-      - name: Capture pairing code
+      - name: Verify WhatsApp ready and private notification
         shell: bash
         run: |
           set -euo pipefail
+          short_sha="${GITHUB_SHA:0:7}"
 
-          for attempt in {1..60}; do
-            code="$(grep -oE 'PAIRING_CODE=[A-Z0-9]{8}' /tmp/gizbar-debug/runtime.log 2>/dev/null | tail -n1 | cut -d= -f2 || true)"
-            if [ -n "$code" ]; then
-              echo "PAIRING_CODE=$code"
+          for attempt in {1..100}; do
+            if pgrep -f "gizbar:notified:${short_sha}" >/dev/null; then
+              echo "gizbar ready and private update notification verified for ${short_sha}"
               exit 0
             fi
 
-            if grep -q 'PAIRING_READY' /tmp/gizbar-debug/runtime.log 2>/dev/null; then
-              echo 'pairing session already authenticated'
-              exit 0
+            if pgrep -f 'gizbar:commit-missing|gizbar:no-target|gizbar:notify-failed|gizbar:sent:' >/dev/null; then
+              echo 'gizbar reported a startup/notification failure'
+              tail -n 200 /tmp/gizbar-debug/runtime.log 2>/dev/null || true
+              exit 1
             fi
 
-            if grep -q 'PAIRING_INIT_ERROR\|PAIRING_AUTH_FAILURE' /tmp/gizbar-debug/runtime.log 2>/dev/null; then
+            if grep -q '===== QR חדש =====' /tmp/gizbar-debug/runtime.log 2>/dev/null; then
+              echo 'WhatsApp session requires pairing again'
               tail -n 120 /tmp/gizbar-debug/runtime.log 2>/dev/null || true
               exit 1
             fi
@@ -49,6 +51,7 @@ jobs:
             sleep 1
           done
 
-          echo 'pairing code was not generated'
-          tail -n 160 /tmp/gizbar-debug/runtime.log 2>/dev/null || true
+          echo 'gizbar did not reach ready + verified private notification in time'
+          ps -ef | grep -E 'gizbar:|node /app/live/index.js|chromium.*wwebjs_auth/session' | grep -v grep || true
+          tail -n 240 /tmp/gizbar-debug/runtime.log 2>/dev/null || true
           exit 1
