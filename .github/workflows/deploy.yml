@@ -21,15 +21,22 @@ jobs:
         run: |
           set -euo pipefail
 
+          short_sha="${GITHUB_SHA:0:7}"
+
           for attempt in {1..24}; do
-            if pgrep -f 'gizbar:notified|gizbar:sent' >/dev/null && \
+            if pgrep -f 'gizbar:notified' >/dev/null && \
                pgrep -f 'chromium.*--user-data-dir=/app/.wwebjs_auth/session' >/dev/null; then
-              echo 'gizbar is running and the private startup notification was sent'
-              exit 0
+              if sudo docker logs --since 3m gizbar 2>&1 | \
+                   grep -F 'STARTUP_NOTICE_VERIFIED' | \
+                   grep -F "commit=${short_sha}" >/dev/null; then
+                echo "gizbar is running and verified the private update notice for commit ${short_sha}"
+                exit 0
+              fi
             fi
 
-            if pgrep -f 'gizbar:no-target|gizbar:notify-failed' >/dev/null; then
-              echo 'gizbar reported a startup notification failure'
+            if pgrep -f 'gizbar:no-target|gizbar:notify-failed|gizbar:sent' >/dev/null; then
+              echo 'gizbar reported a startup notification verification failure'
+              sudo docker logs --since 3m gizbar 2>&1 || true
               ps -ef | grep -E 'gizbar:|chromium.*wwebjs_auth/session' | grep -v grep || true
               exit 1
             fi
@@ -37,6 +44,7 @@ jobs:
             sleep 5
           done
 
-          echo 'gizbar did not send the private startup notification in time'
+          echo "gizbar did not verify the private startup notification for commit ${short_sha} in time"
+          sudo docker logs --since 3m gizbar 2>&1 || true
           ps -ef | grep -E 'gizbar:|node /app/live/index.js|chromium.*wwebjs_auth/session' | grep -v grep || true
           exit 1
