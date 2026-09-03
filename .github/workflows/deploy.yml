@@ -13,67 +13,6 @@ jobs:
     runs-on: [self-hosted, gizbar]
     timeout-minutes: 5
     steps:
-      - name: Inspect deploy target
-        shell: bash
-        run: |
-          set -euo pipefail
-          echo 'deploy target hints:'
-          if [ -r /usr/local/sbin/deploy-gizbar ]; then
-            grep -nE '(^|[[:space:]])(cd|git|docker|compose|cp|rsync|install|mkdir)|/[A-Za-z0-9._/-]*gizbar[A-Za-z0-9._/-]*' /usr/local/sbin/deploy-gizbar \
-              | sed -E 's#https://[^[:space:]]+#<url>#g' \
-              || true
-          else
-            echo 'deploy-gizbar is not readable by runner'
-          fi
-
-      - name: Stage deployed commit
-        shell: bash
-        run: |
-          set -euo pipefail
-
-          stage_env() {
-            local dir="$1"
-            local env_file="$dir/.env"
-            local tmp_file="$dir/.env.gizbar.tmp"
-
-            if [ -f "$env_file" ]; then
-              grep -v '^GIZBAR_COMMIT_SHA=' "$env_file" > "$tmp_file" || true
-            else
-              : > "$tmp_file"
-            fi
-            printf 'GIZBAR_COMMIT_SHA=%s\n' "$GITHUB_SHA" >> "$tmp_file"
-            mv "$tmp_file" "$env_file"
-            echo "staged commit in $dir"
-          }
-
-          stage_env "$GITHUB_WORKSPACE"
-
-          found=0
-          while IFS= read -r compose_file; do
-            if ! grep -q 'container_name:[[:space:]]*gizbar' "$compose_file" 2>/dev/null; then
-              continue
-            fi
-
-            dir="$(dirname "$compose_file")"
-            echo "found gizbar compose project: $dir"
-
-            if [ "$dir" = "$GITHUB_WORKSPACE" ]; then
-              found=1
-              continue
-            fi
-
-            if [ -w "$dir" ]; then
-              stage_env "$dir"
-              found=1
-            else
-              echo "gizbar compose directory is not writable by runner: $dir"
-            fi
-          done < <(find /home /opt /srv /var/www -maxdepth 6 -type f \( -name compose.yaml -o -name docker-compose.yml -o -name docker-compose.yaml \) -readable 2>/dev/null | sort -u)
-
-          if [ "$found" -eq 0 ]; then
-            echo 'no additional writable gizbar compose project found; deploy workspace staging remains active'
-          fi
-
       - name: Deploy to Raspberry Pi
         run: sudo /usr/local/sbin/deploy-gizbar
 
@@ -84,7 +23,7 @@ jobs:
 
           short_sha="${GITHUB_SHA:0:7}"
 
-          for attempt in {1..8}; do
+          for attempt in {1..30}; do
             if pgrep -f "gizbar:notified:${short_sha}" >/dev/null && \
                pgrep -f 'chromium.*--user-data-dir=/app/.wwebjs_auth/session' >/dev/null; then
               echo "gizbar is running and verified the private update notice for commit ${short_sha}"
