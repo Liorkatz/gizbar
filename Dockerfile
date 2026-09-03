@@ -15,9 +15,6 @@ WORKDIR /app
 COPY package.json ./
 RUN npm install --omit=dev
 
-# Keep the build commit metadata available to the running bot so it can
-# include the exact deployed commit in the private startup notification.
-COPY .git ./.git
 COPY index.js ./
 
 CMD ["node", "index.js"]
