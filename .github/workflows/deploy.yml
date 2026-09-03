@@ -16,6 +16,7 @@ jobs:
       - name: Deploy to Raspberry Pi
         run: sudo /usr/local/sbin/deploy-gizbar
 
+      # Code-only updates reuse the existing Docker image; the Pi wrapper performs the restart.
       - name: Verify deployment started
         shell: bash
         run: |
