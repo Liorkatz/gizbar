@@ -15,6 +15,7 @@ WORKDIR /app
 COPY package.json ./
 RUN npm install --omit=dev
 
-COPY index.js ./
+# Application code is bind-mounted at /app/live by compose.yaml.
+# Keeping it out of the image lets ordinary code updates reuse the same image.
 
 CMD ["node", "index.js"]
