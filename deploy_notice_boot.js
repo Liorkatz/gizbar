@@ -3,17 +3,53 @@ const path = require('path')
 const { Client } = require('whatsapp-web.js')
 
 const DEBUG_DIR = '/app/debug'
+const CONTROL_DIR = path.join(DEBUG_DIR, 'deploy-control')
 const CONFIG_FILE = '/app/data/config.json'
-const REQUEST_FILE = path.join(DEBUG_DIR, 'pre_update_request.json')
-const PRE_ACK_FILE = path.join(DEBUG_DIR, 'pre_update_ack.json')
-const TIMING_FILE = path.join(DEBUG_DIR, 'deploy_timing.json')
-const READY_ACK_FILE = path.join(DEBUG_DIR, 'update_ready_ack.json')
-const COMPLETE_ACK_FILE = path.join(DEBUG_DIR, 'update_complete_ack.json')
+const DEPLOY_MARKER = '/app/live/.deployed_commit'
+const REQUEST_FILE = path.join(CONTROL_DIR, 'pre_update_request.json')
+const PRE_ACK_FILE = path.join(CONTROL_DIR, 'pre_update_ack.json')
+const TIMING_FILE = path.join(CONTROL_DIR, 'deploy_timing.json')
+const READY_ACK_FILE = path.join(CONTROL_DIR, 'update_ready_ack.json')
+const COMPLETE_ACK_FILE = path.join(CONTROL_DIR, 'update_complete_ack.json')
 
 let gizbarClient = null
 let lastRequestToken = null
 let readySeen = false
 let completionScheduledFor = null
+let restartScheduled = false
+
+function normalizeCommit(value) {
+  const text = typeof value === 'string' ? value.trim() : ''
+  return /^[0-9a-f]{40}$/i.test(text) ? text.toLowerCase() : null
+}
+
+function readText(file) {
+  try {
+    return fs.readFileSync(file, 'utf8').trim()
+  } catch {
+    return ''
+  }
+}
+
+function readBootCommit() {
+  for (const file of [
+    '/app/live/.git/refs/remotes/origin/main',
+    '/app/live/.git/FETCH_HEAD'
+  ]) {
+    const value = normalizeCommit(readText(file).split(/\s+/, 1)[0])
+    if (value) return value
+  }
+  return null
+}
+
+const BOOT_COMMIT = readBootCommit()
+
+try {
+  fs.mkdirSync(CONTROL_DIR, { recursive: true, mode: 0o777 })
+  fs.chmodSync(CONTROL_DIR, 0o777)
+} catch (err) {
+  console.error('⚠️ DEPLOY_CONTROL_DIR_FAILED:', err?.message || err)
+}
 
 function readJson(file) {
   try {
@@ -25,8 +61,10 @@ function readJson(file) {
 
 function writeJson(file, value) {
   const tmp = `${file}.tmp`
-  fs.writeFileSync(tmp, JSON.stringify(value, null, 2))
+  fs.writeFileSync(tmp, JSON.stringify(value, null, 2), { mode: 0o666 })
+  fs.chmodSync(tmp, 0o666)
   fs.renameSync(tmp, file)
+  try { fs.chmodSync(file, 0o666) } catch {}
 }
 
 function adminTarget() {
@@ -110,6 +148,22 @@ async function announceCompleted(timing, readyAtMs) {
   }, 3500)
 }
 
+function watchDeployMarker() {
+  if (!BOOT_COMMIT || restartScheduled) return
+  const deployed = normalizeCommit(readText(DEPLOY_MARKER))
+  if (!deployed || deployed === BOOT_COMMIT) return
+
+  restartScheduled = true
+  console.log(`🔁 DEPLOY_MARKER_CHANGED boot=${shortCommit(BOOT_COMMIT)} deployed=${shortCommit(deployed)}; restarting gracefully`)
+  setTimeout(() => {
+    try {
+      process.kill(process.pid, 'SIGTERM')
+    } catch {
+      process.exit(0)
+    }
+  }, 500)
+}
+
 const originalInitialize = Client.prototype.initialize
 Client.prototype.initialize = async function patchedInitialize(...args) {
   gizbarClient = this
@@ -139,4 +193,7 @@ setInterval(() => {
   if (request?.token) void sendPreUpdateNotice(request)
 }, 250).unref()
 
+setInterval(watchDeployMarker, 500).unref()
+
+console.log(`✅ DEPLOY_NOTICE_BRIDGE_ACTIVE boot=${shortCommit(BOOT_COMMIT)}`)
 require('./group_list_safe_boot.js')
