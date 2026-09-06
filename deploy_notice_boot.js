@@ -168,6 +168,11 @@ const originalInitialize = Client.prototype.initialize
 Client.prototype.initialize = async function patchedInitialize(...args) {
   gizbarClient = this
 
+  if (this.options?.puppeteer?.args) {
+    this.options.puppeteer.args = this.options.puppeteer.args.filter(arg => arg !== '--disable-dev-shm-usage')
+    console.log('✅ CHROMIUM_SHM_MODE_ACTIVE')
+  }
+
   this.once('ready', () => {
     readySeen = true
     const readyAtMs = Date.now()
