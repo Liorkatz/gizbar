@@ -1,0 +1,2 @@
+Eighth lightweight deploy connectivity marker.
+No runtime logic changed.
