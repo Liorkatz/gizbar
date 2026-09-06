@@ -18,8 +18,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          debug=/tmp/gizbar-debug
-          mkdir -p "$debug"
+          control=/tmp/gizbar-debug/deploy-control
 
           free_kb=$(df -Pk / | awk 'NR==2 {print $4}')
           echo "free_kb=$free_kb"
@@ -31,16 +30,19 @@ jobs:
           short_sha="${GITHUB_SHA:0:7}"
           token="${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}-${short_sha}"
           request_ms=$(date +%s%3N)
+          started_ms=$request_ms
+          control_ready=false
+          pre_notice=false
 
-          cat > "$debug/pre_update_request.json" <<EOF
-          {"token":"$token","commit":"$GITHUB_SHA","requestedAtMs":$request_ms}
-          EOF
+          if mkdir -p "$control" 2>/dev/null && [ -w "$control" ]; then
+            control_ready=true
+            printf '{"token":"%s","commit":"%s","requestedAtMs":%s}\n' \
+              "$token" "$GITHUB_SHA" "$request_ms" > "$control/pre_update_request.json"
 
-          echo "Waiting briefly for private pre-update notice ack..."
-          pre_sent_ms=""
-          for attempt in {1..24}; do
-            if [ -r "$debug/pre_update_ack.json" ]; then
-              values=$(python3 - "$debug/pre_update_ack.json" "$token" <<'PY' 2>/dev/null || true
+            echo "Waiting briefly for private pre-update notice ack..."
+            for attempt in {1..24}; do
+              if [ -r "$control/pre_update_ack.json" ]; then
+                value=$(python3 - "$control/pre_update_ack.json" "$token" <<'PY' 2>/dev/null || true
           import json,sys
           try:
               d=json.load(open(sys.argv[1]))
@@ -49,30 +51,30 @@ jobs:
           except Exception:
               pass
           PY
-              )
-              if [ -n "$values" ]; then
-                pre_sent_ms="$values"
-                echo "PRE_UPDATE_NOTICE_ACK sentAtMs=$pre_sent_ms"
-                break
+                )
+                if [ -n "$value" ]; then
+                  started_ms="$value"
+                  pre_notice=true
+                  echo "PRE_UPDATE_NOTICE_ACK sentAtMs=$started_ms"
+                  break
+                fi
               fi
-            fi
-            sleep 0.25
-          done
+              sleep 0.25
+            done
 
-          if [ -z "$pre_sent_ms" ]; then
-            pre_sent_ms=$(date +%s%3N)
-            echo "PRE_UPDATE_NOTICE_ACK not available yet; continuing safely"
+            printf '{"token":"%s","commit":"%s","startedAtMs":%s,"requestAtMs":%s}\n' \
+              "$token" "$GITHUB_SHA" "$started_ms" "$request_ms" > "$control/deploy_timing.json"
+            rm -f "$control/update_ready_ack.json" "$control/update_complete_ack.json"
+          else
+            echo "Deploy control channel not writable yet; bootstrap deploy will continue without pre-notice"
           fi
 
-          cat > "$debug/deploy_timing.json" <<EOF
-          {"token":"$token","commit":"$GITHUB_SHA","startedAtMs":$pre_sent_ms,"requestAtMs":$request_ms}
-          EOF
-          rm -f "$debug/update_ready_ack.json" "$debug/update_complete_ack.json"
-
           echo "token=$token" >> "$GITHUB_OUTPUT"
-          echo "started_ms=$pre_sent_ms" >> "$GITHUB_OUTPUT"
+          echo "started_ms=$started_ms" >> "$GITHUB_OUTPUT"
           echo "request_ms=$request_ms" >> "$GITHUB_OUTPUT"
           echo "short_sha=$short_sha" >> "$GITHUB_OUTPUT"
+          echo "control_ready=$control_ready" >> "$GITHUB_OUTPUT"
+          echo "pre_notice=$pre_notice" >> "$GITHUB_OUTPUT"
 
       - name: Deploy to Raspberry Pi
         id: deploy
@@ -92,14 +94,15 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          debug=/tmp/gizbar-debug
+          control=/tmp/gizbar-debug/deploy-control
           token='${{ steps.timing.outputs.token }}'
           started_ms='${{ steps.timing.outputs.started_ms }}'
           short_sha='${{ steps.timing.outputs.short_sha }}'
+          control_ready='${{ steps.timing.outputs.control_ready }}'
 
           for attempt in {1..240}; do
-            if [ -r "$debug/update_ready_ack.json" ]; then
-              line=$(python3 - "$debug/update_ready_ack.json" "$token" <<'PY' 2>/dev/null || true
+            if [ "$control_ready" = true ] && [ -r "$control/update_ready_ack.json" ]; then
+              line=$(python3 - "$control/update_ready_ack.json" "$token" <<'PY' 2>/dev/null || true
           import json,sys
           try:
               d=json.load(open(sys.argv[1]))
@@ -128,7 +131,7 @@ jobs:
               exit 0
             fi
 
-            if grep -q '===== QR חדש =====' "$debug/runtime.log" 2>/dev/null; then
+            if grep -q '===== QR חדש =====' /tmp/gizbar-debug/runtime.log 2>/dev/null; then
               echo 'WhatsApp session requires pairing again'
               exit 1
             fi
@@ -136,7 +139,7 @@ jobs:
           done
 
           echo 'Gizbar did not reach ready state within 60 seconds'
-          tail -n 120 "$debug/runtime.log" 2>/dev/null || true
+          tail -n 120 /tmp/gizbar-debug/runtime.log 2>/dev/null || true
           exit 1
 
       - name: Report update speed
@@ -145,16 +148,15 @@ jobs:
         run: |
           echo '=== GIZBAR UPDATE SPEED ==='
           echo "commit=${GITHUB_SHA:0:7}"
-          echo "token=${{ steps.timing.outputs.token }}"
+          echo "pre_notice=${{ steps.timing.outputs.pre_notice }}"
           echo "deploy_command_ms=${{ steps.deploy.outputs.deploy_ms }}"
           echo "message_to_ready_ms=${{ steps.ready.outputs.elapsed_ms }}"
-          echo "message_to_ready_seconds=$(python3 - <<'PY'
-          v='${{ steps.ready.outputs.elapsed_ms }}'
+          python3 - <<'PY'
+          value='${{ steps.ready.outputs.elapsed_ms }}'
           try:
-              print(f'{int(v)/1000:.2f}')
+              print(f'message_to_ready_seconds={int(value)/1000:.2f}')
           except Exception:
-              print('unknown')
+              print('message_to_ready_seconds=unknown')
           PY
-          )"
           echo '=== runtime tail ==='
-          tail -n 80 /tmp/gizbar-debug/runtime.log 2>/dev/null || true
+          tail -n 60 /tmp/gizbar-debug/runtime.log 2>/dev/null || true
