@@ -17,9 +17,21 @@ jobs:
         shell: bash
         run: |
           echo '=== processes before deploy ==='
-          ps -ef | grep -E 'gizbar:|node /app/live/index.js|chromium.*wwebjs_auth/session' | grep -v grep || true
+          ps -ef | grep -E 'gizbar:|node /app/live/|chromium.*wwebjs_auth/session' | grep -v grep || true
+
+          echo '=== docker state before deploy ==='
+          sudo docker inspect gizbar --format 'status={{.State.Status}} running={{.State.Running}} exit={{.State.ExitCode}} oom={{.State.OOMKilled}} restarts={{.RestartCount}} started={{.State.StartedAt}} finished={{.State.FinishedAt}} error={{.State.Error}}' 2>/dev/null || true
+
+          echo '=== memory / disk ==='
+          free -h || true
+          df -h / /tmp 2>/dev/null || true
+          sudo docker system df 2>/dev/null || true
+
+          echo '=== recent kernel OOM / process-kill messages ==='
+          sudo journalctl -k --since '-30 min' --no-pager 2>/dev/null | grep -Ei 'out of memory|oom|killed process|chromium|node' | tail -n 160 || true
+
           echo '=== runtime log before deploy ==='
-          tail -n 120 /tmp/gizbar-debug/runtime.log 2>/dev/null || true
+          tail -n 240 /tmp/gizbar-debug/runtime.log 2>/dev/null || true
 
       - name: Deploy to Raspberry Pi
         run: sudo /usr/local/sbin/deploy-gizbar
@@ -43,13 +55,13 @@ jobs:
 
             if pgrep -f 'gizbar:commit-missing|gizbar:no-target|gizbar:notify-failed' >/dev/null; then
               echo 'gizbar reported a startup/notification failure'
-              tail -n 200 /tmp/gizbar-debug/runtime.log 2>/dev/null || true
+              tail -n 240 /tmp/gizbar-debug/runtime.log 2>/dev/null || true
               exit 1
             fi
 
             if grep -q '===== QR חדש =====' /tmp/gizbar-debug/runtime.log 2>/dev/null; then
               echo 'WhatsApp session requires pairing again'
-              tail -n 120 /tmp/gizbar-debug/runtime.log 2>/dev/null || true
+              tail -n 160 /tmp/gizbar-debug/runtime.log 2>/dev/null || true
               exit 1
             fi
 
@@ -57,6 +69,7 @@ jobs:
           done
 
           echo 'gizbar did not reach ready + private notification confirmation in time'
-          ps -ef | grep -E 'gizbar:|node /app/live/index.js|chromium.*wwebjs_auth/session' | grep -v grep || true
-          tail -n 240 /tmp/gizbar-debug/runtime.log 2>/dev/null || true
+          sudo docker inspect gizbar --format 'status={{.State.Status}} exit={{.State.ExitCode}} oom={{.State.OOMKilled}} restarts={{.RestartCount}} error={{.State.Error}}' 2>/dev/null || true
+          ps -ef | grep -E 'gizbar:|node /app/live/|chromium.*wwebjs_auth/session' | grep -v grep || true
+          tail -n 320 /tmp/gizbar-debug/runtime.log 2>/dev/null || true
           exit 1
