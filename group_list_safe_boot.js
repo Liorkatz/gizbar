@@ -9,7 +9,7 @@ const oldStartConnect = `  async function startConnect(target) {
     const list = chats.filter(c=>c.isGroup).sort((a,b)=>(a.name||'').localeCompare(b.name||'','he'))
     if (!list.length) return client.sendMessage(target,'❌ לא נמצאו קבוצות WhatsApp.')
     state={mode:'connect_select',groups:list.map(g=>({id:g.id._serialized,name:g.name||'קבוצה'}))}
-    await client.sendMessage(target,['🔗 *חיבור קבוצה*','',...state.groups.map((g,i)=>\`${i+1}. ${g.name}\`),'','0. חזרה'].join('\\n'))
+    await client.sendMessage(target,['🔗 *חיבור קבוצה*','',...state.groups.map((g,i)=>\`\${i+1}. \${g.name}\`),'','0. חזרה'].join('\\n'))
   }`
 
 const newStartConnect = `  async function startConnect(target) {
@@ -44,7 +44,7 @@ const newStartConnect = `  async function startConnect(target) {
 
     if (!list.length) return client.sendMessage(target,'❌ לא נמצאו קבוצות WhatsApp.')
     state={mode:'connect_select',groups:list.map(g=>({id:g.id,name:g.name||'קבוצה'}))}
-    await client.sendMessage(target,['🔗 *חיבור קבוצה*','',...state.groups.map((g,i)=>\`${i+1}. ${g.name}\`),'','0. חזרה'].join('\\n'))
+    await client.sendMessage(target,['🔗 *חיבור קבוצה*','',...state.groups.map((g,i)=>\`\${i+1}. \${g.name}\`),'','0. חזרה'].join('\\n'))
   }`
 
 fs.readFileSync = function safeGroupListReadFileSync(path, ...args) {
