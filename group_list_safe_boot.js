@@ -7,73 +7,85 @@ const BOOT_PATH = '/app/live/features_v5_boot.js'
 const originalReadFileSync = fs.readFileSync.bind(fs)
 const originalJsLoader = Module._extensions['.js']
 
-const oldStartConnect = `  async function startConnect(target) {
-    const chats = await client.getChats()
-    const list = chats.filter(c=>c.isGroup).sort((a,b)=>(a.name||'').localeCompare(b.name||'','he'))
-    if (!list.length) return client.sendMessage(target,'❌ לא נמצאו קבוצות WhatsApp.')
-    state={mode:'connect_select',groups:list.map(g=>({id:g.id._serialized,name:g.name||'קבוצה'}))}
-    await client.sendMessage(target,['🔗 *חיבור קבוצה*','',...state.groups.map((g,i)=>\`${i+1}. ${g.name}\`),'','0. חזרה'].join('\\n'))
-  }`
+const oldStartConnect = [
+  "  async function startConnect(target) {",
+  "    const chats = await client.getChats()",
+  "    const list = chats.filter(c=>c.isGroup).sort((a,b)=>(a.name||'').localeCompare(b.name||'','he'))",
+  "    if (!list.length) return client.sendMessage(target,'❌ לא נמצאו קבוצות WhatsApp.')",
+  "    state={mode:'connect_select',groups:list.map(g=>({id:g.id._serialized,name:g.name||'קבוצה'}))}",
+  "    await client.sendMessage(target,['🔗 *חיבור קבוצה*','',...state.groups.map((g,i)=>`${i+1}. ${g.name}`),'','0. חזרה'].join('\\n'))",
+  "  }"
+].join('\n')
 
-const newStartConnect = `  async function startConnect(target) {
-    state={mode:'main'}
-    await client.sendMessage(target,[
-      '🔗 *חיבור קבוצה — ללא סריקת WhatsApp*',
-      '',
-      '1. היכנס לקבוצה שברצונך לחבר.',
-      '2. שלח שם בדיוק: *גיזבר חבר קבוצה*',
-      '',
-      'אם תרצה לשמור שם ברור בממשק המנהל:',
-      '*גיזבר חבר קבוצה: שם הקבוצה*',
-      '',
-      'רק הודעה שנשלחת מהחשבון שלך יכולה לחבר קבוצה.',
-      '0. חזרה'
-    ].join('\\n'))
-  }`
+const newStartConnect = [
+  "  async function startConnect(target) {",
+  "    state={mode:'main'}",
+  "    await client.sendMessage(target,[",
+  "      '🔗 *חיבור קבוצה — ללא סריקת WhatsApp*',",
+  "      '',",
+  "      '1. היכנס לקבוצה שברצונך לחבר.',",
+  "      '2. שלח שם בדיוק: *גיזבר חבר קבוצה*',",
+  "      '',",
+  "      'אם תרצה לשמור שם ברור בממשק המנהל:',",
+  "      '*גיזבר חבר קבוצה: שם הקבוצה*',",
+  "      '',",
+  "      'רק הודעה שנשלחת מהחשבון שלך יכולה לחבר קבוצה.',",
+  "      '0. חזרה'",
+  "    ].join('\\n'))",
+  "  }"
+].join('\n')
 
-const oldSelfTarget = `  function selfTarget(msg) {
-    if (!msg?.fromMe) return null
-    const me = client.info?.wid?._serialized
-    if (!me) return null
-    const { from, to } = msg
-    const remote = msg.id?.remote
-    if (from === me && to === me && remote === me) return me
-    if (from === me && typeof to === 'string' && to.endsWith('@lid') && remote === to) return to
-    if (typeof from === 'string' && from.endsWith('@lid') && to === from && remote === from) return from
-    return null
-  }`
+const oldSelfTarget = [
+  "  function selfTarget(msg) {",
+  "    if (!msg?.fromMe) return null",
+  "    const me = client.info?.wid?._serialized",
+  "    if (!me) return null",
+  "    const { from, to } = msg",
+  "    const remote = msg.id?.remote",
+  "    if (from === me && to === me && remote === me) return me",
+  "    if (from === me && typeof to === 'string' && to.endsWith('@lid') && remote === to) return to",
+  "    if (typeof from === 'string' && from.endsWith('@lid') && to === from && remote === from) return from",
+  "    return null",
+  "  }"
+].join('\n')
 
-const newSelfTarget = `  function selfTarget(msg) {
-    if (!msg?.fromMe) return null
-
-    const cfg = getConfig() || {}
-    const me = client.info?.wid?._serialized || null
-    const { from, to } = msg
-    const remote = msg.id?.remote || null
-    const knownTargets = [...new Set([
-      cfg.adminSelfId,
-      cfg.lastStartupNotice?.target,
-      me
-    ].filter(Boolean))]
-
-    for (const target of knownTargets) {
-      if (remote === target && to === target) return target
-      if (from === target && to === target && (!remote || remote === target)) return target
-    }
-
-    if (typeof from === 'string' && from.endsWith('@lid') && to === from && remote === from) return from
-    return null
-  }`
+const newSelfTarget = [
+  "  function selfTarget(msg) {",
+  "    if (!msg?.fromMe) return null",
+  "",
+  "    const cfg = getConfig() || {}",
+  "    const me = client.info?.wid?._serialized || null",
+  "    const { from, to } = msg",
+  "    const remote = msg.id?.remote || null",
+  "    const knownTargets = [...new Set([",
+  "      cfg.adminSelfId,",
+  "      cfg.lastStartupNotice?.target,",
+  "      me",
+  "    ].filter(Boolean))]",
+  "",
+  "    for (const target of knownTargets) {",
+  "      if (remote === target && to === target) return target",
+  "      if (from === target && to === target && (!remote || remote === target)) return target",
+  "    }",
+  "",
+  "    if (typeof from === 'string' && from.endsWith('@lid') && to === from && remote === from) return from",
+  "    return null",
+  "  }"
+].join('\n')
 
 const indexListenerMarker = "client.on('message_create', async msg => {\n  try {"
-const startupEchoMarker = `          const messageId = echoed?.id?._serialized || sent?.id?._serialized || null
-          const verified = Boolean(echoed?.fromMe)`
-const startupEchoReplacement = `          const messageId = echoed?.id?._serialized || sent?.id?._serialized || null
-          const verified = Boolean(echoed?.fromMe)
-          const echoedSelfId = echoed?.id?.remote || null
-          if (verified && echoedSelfId && !isGroupChatId(echoedSelfId)) {
-            rememberSelfId(echoedSelfId)
-          }`
+const startupEchoMarker = [
+  "          const messageId = echoed?.id?._serialized || sent?.id?._serialized || null",
+  "          const verified = Boolean(echoed?.fromMe)"
+].join('\n')
+const startupEchoReplacement = [
+  "          const messageId = echoed?.id?._serialized || sent?.id?._serialized || null",
+  "          const verified = Boolean(echoed?.fromMe)",
+  "          const echoedSelfId = echoed?.id?.remote || null",
+  "          if (verified && echoedSelfId && !isGroupChatId(echoedSelfId)) {",
+  "            rememberSelfId(echoedSelfId)",
+  "          }"
+].join('\n')
 
 const safeGroupConnectListener = `function parseSafeGroupConnectCommand(text) {
   const command = normalizedCommand(text)
