@@ -11,7 +11,7 @@ concurrency:
 jobs:
   deploy:
     runs-on: [self-hosted, gizbar]
-    timeout-minutes: 5
+    timeout-minutes: 7
     steps:
       - name: Diagnose current bot
         shell: bash
@@ -34,9 +34,27 @@ jobs:
           tail -n 240 /tmp/gizbar-debug/runtime.log 2>/dev/null || true
 
       - name: Deploy to Raspberry Pi
-        run: sudo /usr/local/sbin/deploy-gizbar
+        id: deploy
+        shell: bash
+        continue-on-error: true
+        run: |
+          set -uo pipefail
+          log=/tmp/gizbar-deploy-output.log
+          : > "$log"
+          echo "deploy started $(date -Is)" | tee -a "$log"
+          echo "commit=${GITHUB_SHA}" | tee -a "$log"
+
+          set +e
+          timeout --signal=TERM --kill-after=10s 150s sudo /usr/local/sbin/deploy-gizbar 2>&1 | tee -a "$log"
+          rc=${PIPESTATUS[0]}
+          set -e
+
+          echo "deploy exit_code=${rc} finished $(date -Is)" | tee -a "$log"
+          echo "exit_code=${rc}" >> "$GITHUB_OUTPUT"
+          exit "$rc"
 
       - name: Verify WhatsApp ready and private notification
+        if: steps.deploy.outcome == 'success'
         shell: bash
         run: |
           set -euo pipefail
@@ -69,7 +87,72 @@ jobs:
           done
 
           echo 'gizbar did not reach ready + private notification confirmation in time'
-          sudo docker inspect gizbar --format 'status={{.State.Status}} exit={{.State.ExitCode}} oom={{.State.OOMKilled}} restarts={{.RestartCount}} error={{.State.Error}}' 2>/dev/null || true
-          ps -ef | grep -E 'gizbar:|node /app/live/|chromium.*wwebjs_auth/session' | grep -v grep || true
-          tail -n 320 /tmp/gizbar-debug/runtime.log 2>/dev/null || true
+          exit 1
+
+      - name: Collect deploy diagnostics
+        if: always()
+        shell: bash
+        run: |
+          out=/tmp/gizbar-ci-diagnostics.txt
+          {
+            echo "=== CI metadata ==="
+            echo "time=$(date -Is)"
+            echo "commit=${GITHUB_SHA}"
+            echo "run_id=${GITHUB_RUN_ID} attempt=${GITHUB_RUN_ATTEMPT}"
+            echo "deploy_outcome=${{ steps.deploy.outcome }} deploy_exit=${{ steps.deploy.outputs.exit_code }}"
+
+            echo
+            echo "=== deploy output ==="
+            cat /tmp/gizbar-deploy-output.log 2>/dev/null || true
+
+            echo
+            echo "=== processes ==="
+            ps -ef | grep -E 'gizbar:|node /app/live/|chromium.*wwebjs_auth/session|deploy-gizbar' | grep -v grep || true
+
+            echo
+            echo "=== docker inspect ==="
+            sudo docker inspect gizbar --format 'status={{.State.Status}} running={{.State.Running}} exit={{.State.ExitCode}} oom={{.State.OOMKilled}} restarts={{.RestartCount}} started={{.State.StartedAt}} finished={{.State.FinishedAt}} error={{.State.Error}}' 2>/dev/null || true
+
+            echo
+            echo "=== docker ps ==="
+            sudo docker ps -a --filter name=gizbar --no-trunc 2>/dev/null || true
+
+            echo
+            echo "=== docker logs ==="
+            sudo docker logs --tail 300 gizbar 2>&1 || true
+
+            echo
+            echo "=== runtime log ==="
+            tail -n 500 /tmp/gizbar-debug/runtime.log 2>/dev/null || true
+
+            echo
+            echo "=== resources ==="
+            free -h || true
+            df -h / /tmp 2>/dev/null || true
+            sudo docker system df 2>/dev/null || true
+
+            echo
+            echo "=== recent kernel / OOM ==="
+            sudo journalctl -k --since '-45 min' --no-pager 2>/dev/null | grep -Ei 'out of memory|oom|killed process|chromium|node|docker' | tail -n 300 || true
+          } > "$out" 2>&1
+
+          cat "$out"
+
+      - name: Upload deploy diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gizbar-deploy-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            /tmp/gizbar-deploy-output.log
+            /tmp/gizbar-ci-diagnostics.txt
+            /tmp/gizbar-debug/runtime.log
+          if-no-files-found: warn
+          retention-days: 7
+
+      - name: Fail if deployment failed
+        if: steps.deploy.outcome != 'success'
+        shell: bash
+        run: |
+          echo "Deployment failed with exit code: ${{ steps.deploy.outputs.exit_code }}"
           exit 1
