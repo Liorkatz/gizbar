@@ -1,9 +1,11 @@
 const fs = require('fs')
+const Module = require('module')
 
 const RUNNER_PATH = '/app/live/runner.js'
 const INDEX_PATH = '/app/live/index.js'
 const BOOT_PATH = '/app/live/features_v5_boot.js'
 const originalReadFileSync = fs.readFileSync.bind(fs)
+const originalJsLoader = Module._extensions['.js']
 
 const oldStartConnect = `  async function startConnect(target) {
     const chats = await client.getChats()
@@ -29,7 +31,50 @@ const newStartConnect = `  async function startConnect(target) {
     ].join('\\n'))
   }`
 
+const oldSelfTarget = `  function selfTarget(msg) {
+    if (!msg?.fromMe) return null
+    const me = client.info?.wid?._serialized
+    if (!me) return null
+    const { from, to } = msg
+    const remote = msg.id?.remote
+    if (from === me && to === me && remote === me) return me
+    if (from === me && typeof to === 'string' && to.endsWith('@lid') && remote === to) return to
+    if (typeof from === 'string' && from.endsWith('@lid') && to === from && remote === from) return from
+    return null
+  }`
+
+const newSelfTarget = `  function selfTarget(msg) {
+    if (!msg?.fromMe) return null
+
+    const cfg = getConfig() || {}
+    const me = client.info?.wid?._serialized || null
+    const { from, to } = msg
+    const remote = msg.id?.remote || null
+    const knownTargets = [...new Set([
+      cfg.adminSelfId,
+      cfg.lastStartupNotice?.target,
+      me
+    ].filter(Boolean))]
+
+    for (const target of knownTargets) {
+      if (remote === target && to === target) return target
+      if (from === target && to === target && (!remote || remote === target)) return target
+    }
+
+    if (typeof from === 'string' && from.endsWith('@lid') && to === from && remote === from) return from
+    return null
+  }`
+
 const indexListenerMarker = "client.on('message_create', async msg => {\n  try {"
+const startupEchoMarker = `          const messageId = echoed?.id?._serialized || sent?.id?._serialized || null
+          const verified = Boolean(echoed?.fromMe)`
+const startupEchoReplacement = `          const messageId = echoed?.id?._serialized || sent?.id?._serialized || null
+          const verified = Boolean(echoed?.fromMe)
+          const echoedSelfId = echoed?.id?.remote || null
+          if (verified && echoedSelfId && !isGroupChatId(echoedSelfId)) {
+            rememberSelfId(echoedSelfId)
+          }`
+
 const safeGroupConnectListener = `function parseSafeGroupConnectCommand(text) {
   const command = normalizedCommand(text)
   const match = command.match(/^(?:גזבר|גיזבר|הגיזבר)\\s+חבר\\s+קבוצה(?:\\s*:\\s*(.+))?$/u)
@@ -73,29 +118,49 @@ client.prependListener('message_create', msg => {
 
 `
 
+function patchRunnerSource(source) {
+  if (!source.includes(oldStartConnect)) {
+    throw new Error('Safe group-connect patch failed: startConnect marker not found')
+  }
+  if (!source.includes(oldSelfTarget)) {
+    throw new Error('Safe self-chat patch failed: selfTarget marker not found')
+  }
+
+  source = source.replace(oldStartConnect, newStartConnect)
+  source = source.replace(oldSelfTarget, newSelfTarget)
+  console.log('✅ SAFE_GROUP_CONNECT_NO_CHAT_SCAN_ACTIVE')
+  console.log('✅ SAFE_SELF_CHAT_ROUTING_ACTIVE')
+  return source
+}
+
+Module._extensions['.js'] = function gizbarSafeJsLoader(mod, filename) {
+  if (filename === RUNNER_PATH) {
+    const source = originalReadFileSync(filename, 'utf8')
+    mod._compile(patchRunnerSource(source), filename)
+    return
+  }
+  return originalJsLoader(mod, filename)
+}
+
 fs.readFileSync = function safeGroupConnectReadFileSync(path, ...args) {
   const value = originalReadFileSync(path, ...args)
   const filename = String(path)
-  if (![RUNNER_PATH, INDEX_PATH].includes(filename)) return value
+  if (filename !== INDEX_PATH) return value
 
   const wasBuffer = Buffer.isBuffer(value)
   let source = wasBuffer ? value.toString('utf8') : String(value)
 
-  if (filename === RUNNER_PATH) {
-    if (!source.includes(oldStartConnect)) {
-      throw new Error('Safe group-connect patch failed: startConnect marker not found')
-    }
-    source = source.replace(oldStartConnect, newStartConnect)
-    console.log('✅ SAFE_GROUP_CONNECT_NO_CHAT_SCAN_ACTIVE')
+  if (!source.includes(indexListenerMarker)) {
+    throw new Error('Safe group-connect patch failed: index listener marker not found')
+  }
+  if (!source.includes(startupEchoMarker)) {
+    throw new Error('Safe self-chat patch failed: startup echo marker not found')
   }
 
-  if (filename === INDEX_PATH) {
-    if (!source.includes(indexListenerMarker)) {
-      throw new Error('Safe group-connect patch failed: index listener marker not found')
-    }
-    source = source.replace(indexListenerMarker, safeGroupConnectListener + indexListenerMarker)
-    console.log('✅ SAFE_GROUP_SELF_ACTIVATION_ACTIVE')
-  }
+  source = source.replace(startupEchoMarker, startupEchoReplacement)
+  source = source.replace(indexListenerMarker, safeGroupConnectListener + indexListenerMarker)
+  console.log('✅ SAFE_GROUP_SELF_ACTIVATION_ACTIVE')
+  console.log('✅ SAFE_STARTUP_SELF_ID_CAPTURE_ACTIVE')
 
   return wasBuffer ? Buffer.from(source, 'utf8') : source
 }
