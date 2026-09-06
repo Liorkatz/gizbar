@@ -3,6 +3,8 @@ services:
     build: .
     container_name: gizbar
     restart: unless-stopped
+    labels:
+      - "gizbar.fast-deploy-bridge=1"
     command: ["sh", "-c", ": > /app/debug/runtime.log; exec node /app/live/deploy_notice_boot.js >>/app/debug/runtime.log 2>&1"]
     volumes:
       - .:/app/live:ro
