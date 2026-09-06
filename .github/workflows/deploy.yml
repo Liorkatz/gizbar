@@ -91,13 +91,29 @@ jobs:
           marker=/home/bot/gizbar-docker/.deployed_commit
           needs_build=true
           old=''
+          source='unknown'
           changed=''
 
           if [ -r "$marker" ]; then
-            old="$(tr -d '\r\n' < "$marker")"
+            candidate="$(tr -d '\r\n' < "$marker")"
+            if [[ "$candidate" =~ ^[0-9a-f]{40}$ ]] && git cat-file -e "${candidate}^{commit}" 2>/dev/null; then
+              old="$candidate"
+              source='marker'
+            fi
           fi
 
-          if [[ "$old" =~ ^[0-9a-f]{40}$ ]] && git cat-file -e "${old}^{commit}" 2>/dev/null; then
+          if [ -z "$old" ]; then
+            running_short="$(ps -eo args= | sed -nE 's/.*gizbar:(notified|sent):([0-9a-f]{7,12}).*/\2/p' | head -n1 || true)"
+            if [[ "$running_short" =~ ^[0-9a-f]{7,12}$ ]]; then
+              candidate="$(git rev-parse "${running_short}^{commit}" 2>/dev/null || true)"
+              if [[ "$candidate" =~ ^[0-9a-f]{40}$ ]] && git cat-file -e "${candidate}^{commit}" 2>/dev/null; then
+                old="$candidate"
+                source="process:${running_short}"
+              fi
+            fi
+          fi
+
+          if [[ "$old" =~ ^[0-9a-f]{40}$ ]]; then
             changed="$(git diff --name-only "$old" "$GITHUB_SHA" || true)"
             if grep -Eq '^(Dockerfile|compose\.yaml|package\.json|package-lock\.json)$' <<<"$changed"; then
               needs_build=true
@@ -107,15 +123,24 @@ jobs:
           fi
 
           echo "deployed_commit=${old:-unknown}"
+          echo "deployed_source=$source"
           echo "changed_files:"
           printf '%s\n' "$changed"
           echo "needs_build=$needs_build"
           echo "free_kb=$free_kb"
           echo "needs_build=$needs_build" >> "$GITHUB_OUTPUT"
+          echo "deployed_commit=${old}" >> "$GITHUB_OUTPUT"
+          echo "deployed_source=${source}" >> "$GITHUB_OUTPUT"
 
           if [ -z "$free_kb" ]; then
             echo 'safe_to_deploy=false' >> "$GITHUB_OUTPUT"
             echo 'Cannot determine free disk; refusing deployment.'
+            exit 0
+          fi
+
+          if [ -z "$old" ]; then
+            echo 'safe_to_deploy=false' >> "$GITHUB_OUTPUT"
+            echo 'Cannot prove the currently deployed commit; refusing deployment.'
             exit 0
           fi
 
@@ -149,6 +174,8 @@ jobs:
           : > "$log"
           echo "deploy started $(date -Is)" | tee -a "$log"
           echo "commit=${GITHUB_SHA}" | tee -a "$log"
+          echo "deployed_commit=${{ steps.disk_guard.outputs.deployed_commit }}" | tee -a "$log"
+          echo "deployed_source=${{ steps.disk_guard.outputs.deployed_source }}" | tee -a "$log"
           echo "needs_build=${{ steps.disk_guard.outputs.needs_build }}" | tee -a "$log"
 
           set +e
@@ -206,6 +233,8 @@ jobs:
             echo "time=$(date -Is)"
             echo "commit=${GITHUB_SHA}"
             echo "run_id=${GITHUB_RUN_ID} attempt=${GITHUB_RUN_ATTEMPT}"
+            echo "deployed_commit=${{ steps.disk_guard.outputs.deployed_commit }}"
+            echo "deployed_source=${{ steps.disk_guard.outputs.deployed_source }}"
             echo "needs_build=${{ steps.disk_guard.outputs.needs_build }}"
             echo "safe_to_deploy=${{ steps.disk_guard.outputs.safe_to_deploy }}"
             echo "deploy_outcome=${{ steps.deploy.outcome }} deploy_exit=${{ steps.deploy.outputs.exit_code }}"
