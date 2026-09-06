@@ -1,5 +1,6 @@
 const fs = require('fs')
 const path = require('path')
+const puppeteer = require('puppeteer')
 const { Client } = require('whatsapp-web.js')
 
 const DEBUG_DIR = '/app/debug'
@@ -17,6 +18,34 @@ let lastRequestToken = null
 let readySeen = false
 let completionScheduledFor = null
 let restartScheduled = false
+
+const originalPuppeteerLaunch = puppeteer.launch.bind(puppeteer)
+puppeteer.launch = async function timedPuppeteerLaunch(...args) {
+  const launchAt = Date.now()
+  console.log(`⏱️ STARTUP_PHASE chromium_launch_start=${launchAt}`)
+  const browser = await originalPuppeteerLaunch(...args)
+  console.log(`⏱️ STARTUP_PHASE chromium_launch_ms=${Date.now() - launchAt}`)
+  try {
+    const pages = await browser.pages()
+    for (const page of pages) {
+      if (page.__gizbarGotoTimed) continue
+      page.__gizbarGotoTimed = true
+      const originalGoto = page.goto.bind(page)
+      page.goto = async (...gotoArgs) => {
+        const gotoAt = Date.now()
+        console.log(`⏱️ STARTUP_PHASE page_goto_start=${gotoAt}`)
+        try {
+          return await originalGoto(...gotoArgs)
+        } finally {
+          console.log(`⏱️ STARTUP_PHASE page_goto_ms=${Date.now() - gotoAt}`)
+        }
+      }
+    }
+  } catch (err) {
+    console.error('⚠️ STARTUP_PHASE instrumentation failed:', err?.message || err)
+  }
+  return browser
+}
 
 function normalizeCommit(value) {
   const text = typeof value === 'string' ? value.trim() : ''
@@ -167,15 +196,22 @@ function watchDeployMarker() {
 const originalInitialize = Client.prototype.initialize
 Client.prototype.initialize = async function patchedInitialize(...args) {
   gizbarClient = this
+  const initializeAt = Date.now()
+  console.log(`⏱️ STARTUP_PHASE initialize_start=${initializeAt}`)
 
   if (this.options?.puppeteer?.args) {
     this.options.puppeteer.args = this.options.puppeteer.args.filter(arg => arg !== '--disable-dev-shm-usage')
     console.log('✅ CHROMIUM_SHM_MODE_ACTIVE')
   }
 
+  this.once('authenticated', () => {
+    console.log(`⏱️ STARTUP_PHASE authenticated_ms=${Date.now() - initializeAt}`)
+  })
+
   this.once('ready', () => {
     readySeen = true
     const readyAtMs = Date.now()
+    console.log(`⏱️ STARTUP_PHASE ready_ms=${readyAtMs - initializeAt}`)
     const timing = readJson(TIMING_FILE)
     if (timing?.token) {
       writeJson(READY_ACK_FILE, {
