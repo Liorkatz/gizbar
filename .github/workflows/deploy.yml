@@ -19,42 +19,48 @@ jobs:
           echo '=== processes before deploy ==='
           ps -ef | grep -E 'gizbar:|node /app/live/|chromium.*wwebjs_auth/session' | grep -v grep || true
 
-          echo '=== docker state before deploy ==='
-          sudo docker inspect gizbar --format 'status={{.State.Status}} running={{.State.Running}} exit={{.State.ExitCode}} oom={{.State.OOMKilled}} restarts={{.RestartCount}} started={{.State.StartedAt}} finished={{.State.FinishedAt}} error={{.State.Error}}' 2>/dev/null || true
-
           echo '=== memory / disk ==='
           free -h || true
           df -h / /tmp 2>/dev/null || true
-          sudo docker system df 2>/dev/null || true
-
-          echo '=== recent kernel OOM / process-kill messages ==='
-          sudo journalctl -k --since '-30 min' --no-pager 2>/dev/null | grep -Ei 'out of memory|oom|killed process|chromium|node' | tail -n 160 || true
 
           echo '=== runtime log before deploy ==='
           tail -n 240 /tmp/gizbar-debug/runtime.log 2>/dev/null || true
 
       - name: Capture deploy preflight
+        id: preflight
         shell: bash
         run: |
           set -u
           out=/tmp/gizbar-preflight.txt
           script=/tmp/deploy-gizbar-redacted.txt
 
-          sudo cat /usr/local/sbin/deploy-gizbar 2>/dev/null \
-            | sed -E \
-              -e 's#https://[^/@[:space:]]+@#https://REDACTED@#g' \
-              -e 's#(token|TOKEN|password|PASSWORD|secret|SECRET)=([^[:space:]]+)#\1=REDACTED#g' \
-            > "$script" || true
+          if [ -r /usr/local/sbin/deploy-gizbar ]; then
+            cat /usr/local/sbin/deploy-gizbar \
+              | sed -E \
+                -e 's#https://[^/@[:space:]]+@#https://REDACTED@#g' \
+                -e 's#(token|TOKEN|password|PASSWORD|secret|SECRET)=([^[:space:]]+)#\1=REDACTED#g' \
+              > "$script"
+          else
+            echo 'deploy-gizbar is not readable by runner user' > "$script"
+          fi
+
+          free_kb=$(df -Pk / | awk 'NR==2 {print $4}')
+          echo "free_kb=${free_kb}" >> "$GITHUB_OUTPUT"
 
           {
             echo "=== metadata ==="
             echo "time=$(date -Is)"
             echo "commit=${GITHUB_SHA}"
             echo "runner=${RUNNER_NAME:-unknown}"
+            echo "user=$(id)"
             echo
             echo "=== deploy script metadata ==="
-            sudo stat /usr/local/sbin/deploy-gizbar 2>/dev/null || true
-            sudo sha256sum /usr/local/sbin/deploy-gizbar 2>/dev/null || true
+            ls -l /usr/local/sbin/deploy-gizbar 2>&1 || true
+            stat /usr/local/sbin/deploy-gizbar 2>&1 || true
+            sha256sum /usr/local/sbin/deploy-gizbar 2>&1 || true
+            echo
+            echo "=== sudo permissions ==="
+            sudo -n -l 2>&1 || true
             echo
             echo "=== runner processes ==="
             ps -ef | grep -Ei 'Runner.Listener|Runner.Worker|actions-runner|gizbar' | grep -v grep || true
@@ -62,8 +68,9 @@ jobs:
             echo "=== systemd runner services ==="
             systemctl list-units --type=service --all 2>/dev/null | grep -Ei 'actions.runner|github.*runner|gizbar' || true
             echo
-            echo "=== docker state ==="
-            sudo docker inspect gizbar --format 'status={{.State.Status}} running={{.State.Running}} exit={{.State.ExitCode}} oom={{.State.OOMKilled}} restarts={{.RestartCount}} started={{.State.StartedAt}} finished={{.State.FinishedAt}} error={{.State.Error}}' 2>/dev/null || true
+            echo "=== docker access without sudo ==="
+            docker ps -a 2>&1 || true
+            docker system df 2>&1 || true
             echo
             echo "=== resources ==="
             free -h || true
@@ -82,7 +89,22 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+      - name: Guard against unsafe low disk
+        id: disk_guard
+        shell: bash
+        run: |
+          free_kb=${{ steps.preflight.outputs.free_kb }}
+          min_kb=716800
+          echo "free_kb=${free_kb}, required_kb=${min_kb}"
+          if [ -z "$free_kb" ] || [ "$free_kb" -lt "$min_kb" ]; then
+            echo 'safe_to_deploy=false' >> "$GITHUB_OUTPUT"
+            echo 'Refusing deploy: root filesystem has less than 700 MiB free.'
+            exit 0
+          fi
+          echo 'safe_to_deploy=true' >> "$GITHUB_OUTPUT"
+
       - name: Deploy to Raspberry Pi
+        if: steps.disk_guard.outputs.safe_to_deploy == 'true'
         id: deploy
         shell: bash
         continue-on-error: true
@@ -103,7 +125,7 @@ jobs:
           exit "$rc"
 
       - name: Verify WhatsApp ready and private notification
-        if: steps.deploy.outcome == 'success'
+        if: steps.disk_guard.outputs.safe_to_deploy == 'true' && steps.deploy.outcome == 'success'
         shell: bash
         run: |
           set -euo pipefail
@@ -148,6 +170,7 @@ jobs:
             echo "time=$(date -Is)"
             echo "commit=${GITHUB_SHA}"
             echo "run_id=${GITHUB_RUN_ID} attempt=${GITHUB_RUN_ATTEMPT}"
+            echo "safe_to_deploy=${{ steps.disk_guard.outputs.safe_to_deploy }}"
             echo "deploy_outcome=${{ steps.deploy.outcome }} deploy_exit=${{ steps.deploy.outputs.exit_code }}"
 
             echo
@@ -159,18 +182,6 @@ jobs:
             ps -ef | grep -E 'gizbar:|node /app/live/|chromium.*wwebjs_auth/session|deploy-gizbar' | grep -v grep || true
 
             echo
-            echo "=== docker inspect ==="
-            sudo docker inspect gizbar --format 'status={{.State.Status}} running={{.State.Running}} exit={{.State.ExitCode}} oom={{.State.OOMKilled}} restarts={{.RestartCount}} started={{.State.StartedAt}} finished={{.State.FinishedAt}} error={{.State.Error}}' 2>/dev/null || true
-
-            echo
-            echo "=== docker ps ==="
-            sudo docker ps -a --filter name=gizbar --no-trunc 2>/dev/null || true
-
-            echo
-            echo "=== docker logs ==="
-            sudo docker logs --tail 300 gizbar 2>&1 || true
-
-            echo
             echo "=== runtime log ==="
             tail -n 500 /tmp/gizbar-debug/runtime.log 2>/dev/null || true
 
@@ -178,11 +189,11 @@ jobs:
             echo "=== resources ==="
             free -h || true
             df -h / /tmp 2>/dev/null || true
-            sudo docker system df 2>/dev/null || true
 
             echo
-            echo "=== recent kernel / OOM ==="
-            sudo journalctl -k --since '-45 min' --no-pager 2>/dev/null | grep -Ei 'out of memory|oom|killed process|chromium|node|docker' | tail -n 300 || true
+            echo "=== docker without sudo ==="
+            docker ps -a 2>&1 || true
+            docker system df 2>&1 || true
           } > "$out" 2>&1
 
           cat "$out"
@@ -199,8 +210,15 @@ jobs:
           if-no-files-found: warn
           retention-days: 7
 
+      - name: Fail safely when disk is too full
+        if: steps.disk_guard.outputs.safe_to_deploy != 'true'
+        shell: bash
+        run: |
+          echo 'Deployment intentionally blocked because disk space is critically low.'
+          exit 1
+
       - name: Fail if deployment failed
-        if: steps.deploy.outcome != 'success'
+        if: steps.disk_guard.outputs.safe_to_deploy == 'true' && steps.deploy.outcome != 'success'
         shell: bash
         run: |
           echo "Deployment failed with exit code: ${{ steps.deploy.outputs.exit_code }}"
