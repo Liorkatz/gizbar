@@ -11,7 +11,7 @@ concurrency:
 jobs:
   deploy:
     runs-on: [self-hosted, gizbar]
-    timeout-minutes: 4
+    timeout-minutes: 8
     steps:
       - name: Start timed update and notify privately
         id: timing
@@ -39,8 +39,8 @@ jobs:
             printf '{"token":"%s","commit":"%s","requestedAtMs":%s}\n' \
               "$token" "$GITHUB_SHA" "$request_ms" > "$control/pre_update_request.json"
 
-            echo "Waiting briefly for private pre-update notice ack..."
-            for attempt in {1..24}; do
+            echo "Waiting for private pre-update notice ack..."
+            for attempt in {1..720}; do
               if [ -r "$control/pre_update_ack.json" ]; then
                 value=$(python3 - "$control/pre_update_ack.json" "$token" <<'PY' 2>/dev/null || true
           import json,sys
@@ -61,6 +61,11 @@ jobs:
               fi
               sleep 0.25
             done
+
+            if [ "$pre_notice" != true ]; then
+              echo "Bot did not confirm the pre-update private message; refusing to restart it"
+              exit 1
+            fi
 
             printf '{"token":"%s","commit":"%s","startedAtMs":%s,"requestAtMs":%s}\n' \
               "$token" "$GITHUB_SHA" "$started_ms" "$request_ms" > "$control/deploy_timing.json"
@@ -100,7 +105,7 @@ jobs:
           short_sha='${{ steps.timing.outputs.short_sha }}'
           control_ready='${{ steps.timing.outputs.control_ready }}'
 
-          for attempt in {1..240}; do
+          for attempt in {1..720}; do
             if [ "$control_ready" = true ] && [ -r "$control/update_ready_ack.json" ]; then
               line=$(python3 - "$control/update_ready_ack.json" "$token" <<'PY' 2>/dev/null || true
           import json,sys
@@ -138,7 +143,7 @@ jobs:
             sleep 0.25
           done
 
-          echo 'Gizbar did not reach ready state within 60 seconds'
+          echo 'Gizbar did not reach ready state within 180 seconds'
           tail -n 120 /tmp/gizbar-debug/runtime.log 2>/dev/null || true
           exit 1
 
@@ -159,4 +164,4 @@ jobs:
               print('message_to_ready_seconds=unknown')
           PY
           echo '=== runtime tail ==='
-          tail -n 60 /tmp/gizbar-debug/runtime.log 2>/dev/null || true
+          tail -n 80 /tmp/gizbar-debug/runtime.log 2>/dev/null || true
