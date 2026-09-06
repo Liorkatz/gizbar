@@ -18,11 +18,9 @@ jobs:
         run: |
           echo '=== processes before deploy ==='
           ps -ef | grep -E 'gizbar:|node /app/live/|chromium.*wwebjs_auth/session' | grep -v grep || true
-
           echo '=== memory / disk ==='
           free -h || true
           df -h / /tmp 2>/dev/null || true
-
           echo '=== runtime log before deploy ==='
           tail -n 240 /tmp/gizbar-debug/runtime.log 2>/dev/null || true
 
@@ -62,16 +60,6 @@ jobs:
             echo "=== sudo permissions ==="
             sudo -n -l 2>&1 || true
             echo
-            echo "=== runner processes ==="
-            ps -ef | grep -Ei 'Runner.Listener|Runner.Worker|actions-runner|gizbar' | grep -v grep || true
-            echo
-            echo "=== systemd runner services ==="
-            systemctl list-units --type=service --all 2>/dev/null | grep -Ei 'actions.runner|github.*runner|gizbar' || true
-            echo
-            echo "=== docker access without sudo ==="
-            docker ps -a 2>&1 || true
-            docker system df 2>&1 || true
-            echo
             echo "=== resources ==="
             free -h || true
             df -h / /tmp 2>/dev/null || true
@@ -89,19 +77,66 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-      - name: Guard against unsafe low disk
+      - name: Checkout repository for deployment plan
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Build deployment plan and guard disk
         id: disk_guard
         shell: bash
         run: |
+          set -euo pipefail
           free_kb=${{ steps.preflight.outputs.free_kb }}
-          min_kb=716800
-          echo "free_kb=${free_kb}, required_kb=${min_kb}"
-          if [ -z "$free_kb" ] || [ "$free_kb" -lt "$min_kb" ]; then
+          marker=/home/bot/gizbar-docker/.deployed_commit
+          needs_build=true
+          old=''
+          changed=''
+
+          if [ -r "$marker" ]; then
+            old="$(tr -d '\r\n' < "$marker")"
+          fi
+
+          if [[ "$old" =~ ^[0-9a-f]{40}$ ]] && git cat-file -e "${old}^{commit}" 2>/dev/null; then
+            changed="$(git diff --name-only "$old" "$GITHUB_SHA" || true)"
+            if grep -Eq '^(Dockerfile|compose\.yaml|package\.json|package-lock\.json)$' <<<"$changed"; then
+              needs_build=true
+            else
+              needs_build=false
+            fi
+          fi
+
+          echo "deployed_commit=${old:-unknown}"
+          echo "changed_files:"
+          printf '%s\n' "$changed"
+          echo "needs_build=$needs_build"
+          echo "free_kb=$free_kb"
+          echo "needs_build=$needs_build" >> "$GITHUB_OUTPUT"
+
+          if [ -z "$free_kb" ]; then
             echo 'safe_to_deploy=false' >> "$GITHUB_OUTPUT"
-            echo 'Refusing deploy: root filesystem has less than 700 MiB free.'
+            echo 'Cannot determine free disk; refusing deployment.'
             exit 0
           fi
+
+          if [ "$needs_build" = true ]; then
+            min_kb=716800
+            if [ "$free_kb" -lt "$min_kb" ]; then
+              echo 'safe_to_deploy=false' >> "$GITHUB_OUTPUT"
+              echo 'Refusing Docker build: less than 700 MiB free.'
+              exit 0
+            fi
+          else
+            min_kb=131072
+            if [ "$free_kb" -lt "$min_kb" ]; then
+              echo 'safe_to_deploy=false' >> "$GITHUB_OUTPUT"
+              echo 'Refusing restart-only deploy: less than 128 MiB free.'
+              exit 0
+            fi
+          fi
+
           echo 'safe_to_deploy=true' >> "$GITHUB_OUTPUT"
+          echo 'Deployment plan is safe to execute.'
 
       - name: Deploy to Raspberry Pi
         if: steps.disk_guard.outputs.safe_to_deploy == 'true'
@@ -114,6 +149,7 @@ jobs:
           : > "$log"
           echo "deploy started $(date -Is)" | tee -a "$log"
           echo "commit=${GITHUB_SHA}" | tee -a "$log"
+          echo "needs_build=${{ steps.disk_guard.outputs.needs_build }}" | tee -a "$log"
 
           set +e
           timeout --signal=TERM --kill-after=10s 150s sudo /usr/local/sbin/deploy-gizbar 2>&1 | tee -a "$log"
@@ -170,30 +206,22 @@ jobs:
             echo "time=$(date -Is)"
             echo "commit=${GITHUB_SHA}"
             echo "run_id=${GITHUB_RUN_ID} attempt=${GITHUB_RUN_ATTEMPT}"
+            echo "needs_build=${{ steps.disk_guard.outputs.needs_build }}"
             echo "safe_to_deploy=${{ steps.disk_guard.outputs.safe_to_deploy }}"
             echo "deploy_outcome=${{ steps.deploy.outcome }} deploy_exit=${{ steps.deploy.outputs.exit_code }}"
-
             echo
             echo "=== deploy output ==="
             cat /tmp/gizbar-deploy-output.log 2>/dev/null || true
-
             echo
             echo "=== processes ==="
             ps -ef | grep -E 'gizbar:|node /app/live/|chromium.*wwebjs_auth/session|deploy-gizbar' | grep -v grep || true
-
             echo
             echo "=== runtime log ==="
             tail -n 500 /tmp/gizbar-debug/runtime.log 2>/dev/null || true
-
             echo
             echo "=== resources ==="
             free -h || true
             df -h / /tmp 2>/dev/null || true
-
-            echo
-            echo "=== docker without sudo ==="
-            docker ps -a 2>&1 || true
-            docker system df 2>&1 || true
           } > "$out" 2>&1
 
           cat "$out"
@@ -210,11 +238,11 @@ jobs:
           if-no-files-found: warn
           retention-days: 7
 
-      - name: Fail safely when disk is too full
+      - name: Fail safely when deployment is blocked
         if: steps.disk_guard.outputs.safe_to_deploy != 'true'
         shell: bash
         run: |
-          echo 'Deployment intentionally blocked because disk space is critically low.'
+          echo 'Deployment intentionally blocked by the safety guard.'
           exit 1
 
       - name: Fail if deployment failed
