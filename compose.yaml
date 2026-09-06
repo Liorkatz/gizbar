@@ -3,12 +3,7 @@ services:
     build: .
     container_name: gizbar
     restart: unless-stopped
-    command:
-      - sh
-      - -c
-      - |
-        printf '\n===== GIZBAR BOOT %s =====\n' "$(date -Iseconds)" >> /app/debug/runtime.log
-        exec node /app/live/group_list_safe_boot.js >>/app/debug/runtime.log 2>&1
+    command: ["sh", "-c", ": > /app/debug/runtime.log; exec node /app/live/group_list_safe_boot.js >>/app/debug/runtime.log 2>&1"]
     volumes:
       - .:/app/live:ro
       - /tmp/gizbar-debug:/app/debug
