@@ -33,6 +33,55 @@ jobs:
           echo '=== runtime log before deploy ==='
           tail -n 240 /tmp/gizbar-debug/runtime.log 2>/dev/null || true
 
+      - name: Capture deploy preflight
+        shell: bash
+        run: |
+          set -u
+          out=/tmp/gizbar-preflight.txt
+          script=/tmp/deploy-gizbar-redacted.txt
+
+          sudo cat /usr/local/sbin/deploy-gizbar 2>/dev/null \
+            | sed -E \
+              -e 's#https://[^/@[:space:]]+@#https://REDACTED@#g' \
+              -e 's#(token|TOKEN|password|PASSWORD|secret|SECRET)=([^[:space:]]+)#\1=REDACTED#g' \
+            > "$script" || true
+
+          {
+            echo "=== metadata ==="
+            echo "time=$(date -Is)"
+            echo "commit=${GITHUB_SHA}"
+            echo "runner=${RUNNER_NAME:-unknown}"
+            echo
+            echo "=== deploy script metadata ==="
+            sudo stat /usr/local/sbin/deploy-gizbar 2>/dev/null || true
+            sudo sha256sum /usr/local/sbin/deploy-gizbar 2>/dev/null || true
+            echo
+            echo "=== runner processes ==="
+            ps -ef | grep -Ei 'Runner.Listener|Runner.Worker|actions-runner|gizbar' | grep -v grep || true
+            echo
+            echo "=== systemd runner services ==="
+            systemctl list-units --type=service --all 2>/dev/null | grep -Ei 'actions.runner|github.*runner|gizbar' || true
+            echo
+            echo "=== docker state ==="
+            sudo docker inspect gizbar --format 'status={{.State.Status}} running={{.State.Running}} exit={{.State.ExitCode}} oom={{.State.OOMKilled}} restarts={{.RestartCount}} started={{.State.StartedAt}} finished={{.State.FinishedAt}} error={{.State.Error}}' 2>/dev/null || true
+            echo
+            echo "=== resources ==="
+            free -h || true
+            df -h / /tmp 2>/dev/null || true
+          } > "$out" 2>&1
+
+          cat "$out"
+
+      - name: Upload preflight before deploy
+        uses: actions/upload-artifact@v4
+        with:
+          name: gizbar-preflight-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            /tmp/gizbar-preflight.txt
+            /tmp/deploy-gizbar-redacted.txt
+          if-no-files-found: error
+          retention-days: 7
+
       - name: Deploy to Raspberry Pi
         id: deploy
         shell: bash
