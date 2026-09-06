@@ -1,0 +1,142 @@
+const fs = require('fs')
+const path = require('path')
+const { Client } = require('whatsapp-web.js')
+
+const DEBUG_DIR = '/app/debug'
+const CONFIG_FILE = '/app/data/config.json'
+const REQUEST_FILE = path.join(DEBUG_DIR, 'pre_update_request.json')
+const PRE_ACK_FILE = path.join(DEBUG_DIR, 'pre_update_ack.json')
+const TIMING_FILE = path.join(DEBUG_DIR, 'deploy_timing.json')
+const READY_ACK_FILE = path.join(DEBUG_DIR, 'update_ready_ack.json')
+const COMPLETE_ACK_FILE = path.join(DEBUG_DIR, 'update_complete_ack.json')
+
+let gizbarClient = null
+let lastRequestToken = null
+let readySeen = false
+let completionScheduledFor = null
+
+function readJson(file) {
+  try {
+    return JSON.parse(fs.readFileSync(file, 'utf8'))
+  } catch {
+    return null
+  }
+}
+
+function writeJson(file, value) {
+  const tmp = `${file}.tmp`
+  fs.writeFileSync(tmp, JSON.stringify(value, null, 2))
+  fs.renameSync(tmp, file)
+}
+
+function adminTarget() {
+  const config = readJson(CONFIG_FILE) || {}
+  return config.adminSelfId || gizbarClient?.info?.wid?._serialized || null
+}
+
+function shortCommit(value) {
+  return typeof value === 'string' && value.length >= 7 ? value.slice(0, 7) : 'unknown'
+}
+
+async function sendPreUpdateNotice(request) {
+  if (!gizbarClient || !readySeen || !request?.token || request.token === lastRequestToken) return
+  const target = adminTarget()
+  if (!target) return
+
+  lastRequestToken = request.token
+  const sentAtMs = Date.now()
+  const text = [
+    '🔄 התחלתי לבצע עדכון קוד.',
+    `🔖 Commit: ${shortCommit(request.commit)}`,
+    '⏱️ מתחילה למדוד את זמן העדכון.'
+  ].join('\n')
+
+  try {
+    const sent = await gizbarClient.sendMessage(target, text)
+    writeJson(PRE_ACK_FILE, {
+      token: request.token,
+      commit: request.commit || null,
+      sentAtMs,
+      sentAt: new Date(sentAtMs).toISOString(),
+      target,
+      messageId: sent?.id?._serialized || null
+    })
+    console.log(`📨 PRE_UPDATE_NOTICE_SENT token=${request.token} commit=${shortCommit(request.commit)}`)
+  } catch (err) {
+    lastRequestToken = null
+    console.error('❌ PRE_UPDATE_NOTICE_FAILED:', err?.message || err)
+  }
+}
+
+async function announceCompleted(timing, readyAtMs) {
+  if (!gizbarClient || !timing?.token || completionScheduledFor === timing.token) return
+  const previous = readJson(COMPLETE_ACK_FILE)
+  if (previous?.token === timing.token) return
+
+  completionScheduledFor = timing.token
+  const target = adminTarget()
+  if (!target) {
+    completionScheduledFor = null
+    return
+  }
+
+  const startedAtMs = Number(timing.startedAtMs) || readyAtMs
+  const elapsedMs = Math.max(0, readyAtMs - startedAtMs)
+  const elapsedSec = (elapsedMs / 1000).toFixed(1)
+
+  setTimeout(async () => {
+    const text = [
+      '✅ עדכון הקוד הסתיים.',
+      `🔖 Commit: ${shortCommit(timing.commit)}`,
+      `⏱️ זמן עדכון: ${elapsedSec} שניות`
+    ].join('\n')
+
+    try {
+      const sent = await gizbarClient.sendMessage(target, text)
+      writeJson(COMPLETE_ACK_FILE, {
+        token: timing.token,
+        commit: timing.commit || null,
+        readyAtMs,
+        startedAtMs,
+        elapsedMs,
+        sentAtMs: Date.now(),
+        messageId: sent?.id?._serialized || null
+      })
+      console.log(`✅ UPDATE_DURATION_SENT token=${timing.token} elapsed_ms=${elapsedMs}`)
+    } catch (err) {
+      completionScheduledFor = null
+      console.error('❌ UPDATE_DURATION_NOTICE_FAILED:', err?.message || err)
+    }
+  }, 3500)
+}
+
+const originalInitialize = Client.prototype.initialize
+Client.prototype.initialize = async function patchedInitialize(...args) {
+  gizbarClient = this
+
+  this.once('ready', () => {
+    readySeen = true
+    const readyAtMs = Date.now()
+    const timing = readJson(TIMING_FILE)
+    if (timing?.token) {
+      writeJson(READY_ACK_FILE, {
+        token: timing.token,
+        commit: timing.commit || null,
+        startedAtMs: timing.startedAtMs || null,
+        readyAtMs,
+        elapsedMs: timing.startedAtMs ? Math.max(0, readyAtMs - Number(timing.startedAtMs)) : null
+      })
+      console.log(`✅ UPDATE_READY_ACK token=${timing.token} elapsed_ms=${timing.startedAtMs ? Math.max(0, readyAtMs - Number(timing.startedAtMs)) : 'unknown'}`)
+      void announceCompleted(timing, readyAtMs)
+    }
+  })
+
+  return originalInitialize.apply(this, args)
+}
+
+setInterval(() => {
+  const request = readJson(REQUEST_FILE)
+  if (request?.token) void sendPreUpdateNotice(request)
+}, 250).unref()
+
+require('./group_list_safe_boot.js')
