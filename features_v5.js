@@ -69,6 +69,13 @@ function patchIndex(source) {
     'group approved create reason'
   )
 
+  source = replaceRequired(
+    source,
+    "    '*2. דוחה*',\n    'אפשר גם לעשות Reply להודעה הזו ולכתוב *מאשר* או *דוחה*.'\n",
+    "    '*2. דוחה*'\n",
+    'compact create approval prompt'
+  )
+
   source = source.replace(
     "    '• פתיחת חוב: *@שי חייב לי מלאה* / *אני חייב @שי 2 מלאות*',\n    '• אפשר גם: *אני חייב ל @שי 2 מלאות*',",
     "    '• פתיחת חוב: *אני חייב ל @שי 2 מלאות ארוחת צהריים*',\n    '• אפשר להוסיף סיבה חופשית בסוף המשפט, בלי לכתוב „סיבה” או „הערה”.',"
@@ -124,6 +131,20 @@ function patchGroupReturns(source) {
     "const sent = await client.sendMessage(details.groupId, approvalPrompt(details.debtorName, details))",
     "const sent = await client.sendMessage(details.groupId, approvalPrompt(details.creditorName, details))",
     'return prompt recipient'
+  )
+
+  source = replaceRequired(
+    source,
+    "    '*2. דוחה*',\n      'אפשר גם לעשות Reply להודעה הזו ולכתוב *מאשר* או *דוחה*.'\n",
+    "    '*2. דוחה*'\n",
+    'compact return approval prompt'
+  )
+
+  source = replaceRequired(
+    source,
+    "    const tail = result.remaining > 0\n      ? ` נשארו ${result.remaining} ${debtKindText(details.kind, result.remaining)}.`\n      : ' החוב מהסוג הזה נסגר.'\n    return `✅ נרשמה החזרה: ${details.debtorName} החזיר ל${details.creditorName} ${what}.${tail}`",
+    "    const summary = result.remaining > 0\n      ? `💼 *יתרה מול ${details.creditorName}:* ${result.remaining} ${debtKindText(details.kind, result.remaining)}`\n      : `💼 *אין יותר חובות ${debtKindText(details.kind, 2)} מול ${details.creditorName}.*`\n    return `✅ הוחזרה ${what} ל${details.creditorName}\\n${summary}`",
+    'return balance summary'
   )
 
   source = replaceRequired(
