@@ -135,8 +135,8 @@ function patchGroupReturns(source) {
 
   source = replaceRequired(
     source,
-    "    '*2. דוחה*',\n      'אפשר גם לעשות Reply להודעה הזו ולכתוב *מאשר* או *דוחה*.'\n",
-    "    '*2. דוחה*'\n",
+    "      '*2. דוחה*',\n      'אפשר גם לעשות Reply להודעה הזו ולכתוב *מאשר* או *דוחה*.'\n",
+    "      '*2. דוחה*'\n",
     'compact return approval prompt'
   )
 
