@@ -47,6 +47,49 @@ const newStartConnect = `  async function startConnect(target) {
     await client.sendMessage(target,['🔗 *חיבור קבוצה*','',...state.groups.map((g,i)=>\`\${i+1}. \${g.name}\`),'','0. חזרה'].join('\\n'))
   }`
 
+const oldFinishConnect = `  async function finishConnect(target,text) {
+    if (text==='0') return showMain(target)
+    const n=Number(text), list=state.groups||[]
+    if (!Number.isInteger(n)||n<1||n>list.length) return client.sendMessage(target,'❌ מספר קבוצה לא תקין.')
+    const g=list[n-1], cfg=getConfig()
+    if (!(cfg.connectedGroups||[]).some(x=>x.id===g.id)) {
+      cfg.connectedGroups.push(g); saveConfig(cfg)
+      await client.sendMessage(target,\`✅ הקבוצה *\${g.name}* חוברה להגיזבר.\`)
+    } else await client.sendMessage(target,\`ℹ️ הקבוצה *\${g.name}* כבר מחוברת.\`)
+    return showMain(target)
+  }`
+
+const newFinishConnect = `  async function finishConnect(target,text) {
+    if (text==='0') return showMain(target)
+    const n=Number(text), list=state.groups||[]
+    if (!Number.isInteger(n)||n<1||n>list.length) return client.sendMessage(target,'❌ מספר קבוצה לא תקין.')
+    const g=list[n-1], cfg=getConfig()
+    if (!(cfg.connectedGroups||[]).some(x=>x.id===g.id)) {
+      cfg.connectedGroups.push(g); saveConfig(cfg)
+      await client.sendMessage(target,\`✅ הקבוצה *\${g.name}* חוברה להגיזבר.\`)
+
+      const welcomeText = [
+        '👋 *ברוכים הבאים, אני הגזבר – הבוט של הקבוצה.*',
+        '',
+        'המטרה שלי היא לעשות סדר בחובות בין חברי הקבוצה, כדי שתמיד יהיה ברור מי חייב למי.',
+        '',
+        'אני מאפשר לפתוח חובות, לאשר אותם, לעדכן החזרים ולראות את מצב החובות בצורה מסודרת.',
+        '',
+        '💰 אני לא שופט, לא גובה כסף ולא לוקח צד — רק דואג שהרישום יהיה ברור והוגן.',
+        '',
+        'כתבו *„גזבר”* כדי לראות את כל האפשרויות.'
+      ].join('\\n')
+
+      try {
+        await client.sendMessage(g.id, welcomeText)
+      } catch (err) {
+        console.error('❌ שליחת הודעת ברוכים הבאים לקבוצה נכשלה:', err?.message || err)
+        await client.sendMessage(target,\`⚠️ הקבוצה *\${g.name}* חוברה, אבל הודעת ברוכים הבאים לא נשלחה.\`)
+      }
+    } else await client.sendMessage(target,\`ℹ️ הקבוצה *\${g.name}* כבר מחוברת.\`)
+    return showMain(target)
+  }`
+
 fs.readFileSync = function safeGroupListReadFileSync(path, ...args) {
   const value = originalReadFileSync(path, ...args)
   if (String(path) !== RUNNER_PATH) return value
@@ -56,8 +99,13 @@ fs.readFileSync = function safeGroupListReadFileSync(path, ...args) {
   if (!source.includes(oldStartConnect)) {
     throw new Error('Safe group-list patch failed: startConnect marker not found')
   }
+  if (!source.includes(oldFinishConnect)) {
+    throw new Error('Welcome-message patch failed: finishConnect marker not found')
+  }
   source = source.replace(oldStartConnect, newStartConnect)
+  source = source.replace(oldFinishConnect, newFinishConnect)
   console.log('✅ SAFE_GROUP_LIST_WITHOUT_GETCHATS_ACTIVE')
+  console.log('✅ NEW_GROUP_WELCOME_MESSAGE_ACTIVE')
   return wasBuffer ? Buffer.from(source, 'utf8') : source
 }
 
