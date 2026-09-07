@@ -112,26 +112,21 @@ async function sendPreUpdateNotice(request) {
 
   lastRequestToken = request.token
   const sentAtMs = Date.now()
-  const text = [
-    '🔄 התחלתי לבצע עדכון קוד.',
-    `🔖 Commit: ${shortCommit(request.commit)}`,
-    '⏱️ מתחילה למדוד את זמן העדכון.'
-  ].join('\n')
 
   try {
-    const sent = await gizbarClient.sendMessage(target, text)
     writeJson(PRE_ACK_FILE, {
       token: request.token,
       commit: request.commit || null,
       sentAtMs,
       sentAt: new Date(sentAtMs).toISOString(),
       target,
-      messageId: sent?.id?._serialized || null
+      messageId: null,
+      silent: true
     })
-    console.log(`📨 PRE_UPDATE_NOTICE_SENT token=${request.token} commit=${shortCommit(request.commit)}`)
+    console.log(`✅ PRE_UPDATE_ACK_WRITTEN_SILENTLY token=${request.token} commit=${shortCommit(request.commit)}`)
   } catch (err) {
     lastRequestToken = null
-    console.error('❌ PRE_UPDATE_NOTICE_FAILED:', err?.message || err)
+    console.error('❌ PRE_UPDATE_ACK_FAILED:', err?.message || err)
   }
 }
 
