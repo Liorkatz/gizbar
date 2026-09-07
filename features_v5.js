@@ -17,8 +17,8 @@ function patchIndex(source) {
   source = replaceRequired(
     source,
     "  const tail = cleaned.match(new RegExp(`\\\\s(?:(\\\\d+)\\\\s*)?(${DEBT_KIND_PATTERN})$`, 'u'))",
-    "  const tail = cleaned.match(new RegExp(`\\\\s(?:(\\\\d+)\\\\s*)?(${DEBT_KIND_PATTERN})(?:\\\\s+סיבה\\\\s*:\\s*(.+))?$`, 'u'))",
-    'create reason parser'
+    "  const tail = cleaned.match(new RegExp(`\\\\s(?:(\\\\d+)\\\\s*)?(${DEBT_KIND_PATTERN})(?:\\\\s+(.+))?$`, 'u'))",
+    'create free-text reason parser'
   )
   source = replaceRequired(
     source,
@@ -69,10 +69,22 @@ function patchIndex(source) {
     'group approved create reason'
   )
 
+  source = source.replace(
+    "    '• פתיחת חוב: *@שי חייב לי מלאה* / *אני חייב @שי 2 מלאות*',\n    '• אפשר גם: *אני חייב ל @שי 2 מלאות*',",
+    "    '• פתיחת חוב: *אני חייב ל @שי 2 מלאות ארוחת צהריים*',\n    '• אפשר להוסיף סיבה חופשית בסוף המשפט, בלי לכתוב „סיבה” או „הערה”.',"
+  )
+
   source = source.replace("'• הצגת חובות: *גזבר חובות*'", "'• הצגת חובות: *גיזבר חובות*'")
   source = source.replace("['גזבר', 'גיזבר', 'עזרה']", "['גזבר', 'גיזבר', 'הגיזבר', 'עזרה']")
   source = source.replace("if (command === 'גיזבר' || command === 'גזבר')", "if (command === 'גיזבר' || command === 'גזבר' || command === 'הגיזבר')")
   source = source.replace("/^(?:גזבר|גיזבר)\\s+מחק\\s+(\\d+)$/u", "/^(?:גזבר|גיזבר|הגיזבר)\\s+מחק\\s+(\\d+)$/u")
+
+  source = replaceRequired(
+    source,
+    "  void sendStartupNotice()",
+    "  process.title = `gizbar:notified:${COMMIT_SHORT}`",
+    'single private deploy notification'
+  )
 
   console.log('✅ V5_INDEX_FEATURES_ACTIVE')
   return source
