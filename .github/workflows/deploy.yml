@@ -13,73 +13,25 @@ jobs:
     runs-on: [self-hosted, gizbar]
     timeout-minutes: 8
     steps:
-      - name: Start timed update and notify privately
-        id: timing
+      - name: Recover disk space safely
         shell: bash
         run: |
           set -euo pipefail
-          control=/tmp/gizbar-debug/deploy-control
-
+          echo '=== disk before ==='
+          df -h /
+          # Remove only disposable Docker build/cache data and unused images.
+          # Do not prune volumes: they may contain WhatsApp auth or ledger data.
+          sudo docker builder prune -af || true
+          sudo docker image prune -af || true
+          sudo journalctl --vacuum-size=100M || true
+          echo '=== disk after ==='
+          df -h /
           free_kb=$(df -Pk / | awk 'NR==2 {print $4}')
           echo "free_kb=$free_kb"
           if [ -z "$free_kb" ] || [ "$free_kb" -lt 716800 ]; then
-            echo "Refusing deploy: less than 700 MiB free"
+            echo 'Recovery did not free the required 700 MiB'
             exit 1
           fi
-
-          short_sha="${GITHUB_SHA:0:7}"
-          token="${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}-${short_sha}"
-          request_ms=$(date +%s%3N)
-          started_ms=$request_ms
-          control_ready=false
-          pre_notice=false
-
-          if mkdir -p "$control" 2>/dev/null && [ -w "$control" ]; then
-            control_ready=true
-            printf '{"token":"%s","commit":"%s","requestedAtMs":%s}\n' \
-              "$token" "$GITHUB_SHA" "$request_ms" > "$control/pre_update_request.json"
-
-            echo "Waiting for private pre-update notice ack..."
-            for attempt in {1..720}; do
-              if [ -r "$control/pre_update_ack.json" ]; then
-                value=$(python3 - "$control/pre_update_ack.json" "$token" <<'PY' 2>/dev/null || true
-          import json,sys
-          try:
-              d=json.load(open(sys.argv[1]))
-              if d.get('token') == sys.argv[2]:
-                  print(d.get('sentAtMs') or '')
-          except Exception:
-              pass
-          PY
-                )
-                if [ -n "$value" ]; then
-                  started_ms="$value"
-                  pre_notice=true
-                  echo "PRE_UPDATE_NOTICE_ACK sentAtMs=$started_ms"
-                  break
-                fi
-              fi
-              sleep 0.25
-            done
-
-            if [ "$pre_notice" != true ]; then
-              echo "Bot did not confirm the pre-update private message; refusing to restart it"
-              exit 1
-            fi
-
-            printf '{"token":"%s","commit":"%s","startedAtMs":%s,"requestAtMs":%s}\n' \
-              "$token" "$GITHUB_SHA" "$started_ms" "$request_ms" > "$control/deploy_timing.json"
-            rm -f "$control/update_ready_ack.json" "$control/update_complete_ack.json"
-          else
-            echo "Deploy control channel not writable yet; bootstrap deploy will continue without pre-notice"
-          fi
-
-          echo "token=$token" >> "$GITHUB_OUTPUT"
-          echo "started_ms=$started_ms" >> "$GITHUB_OUTPUT"
-          echo "request_ms=$request_ms" >> "$GITHUB_OUTPUT"
-          echo "short_sha=$short_sha" >> "$GITHUB_OUTPUT"
-          echo "control_ready=$control_ready" >> "$GITHUB_OUTPUT"
-          echo "pre_notice=$pre_notice" >> "$GITHUB_OUTPUT"
 
       - name: Deploy to Raspberry Pi
         id: deploy
@@ -94,74 +46,31 @@ jobs:
           echo "DEPLOY_COMMAND_END ms=$end_ms duration_ms=$deploy_ms"
           echo "deploy_ms=$deploy_ms" >> "$GITHUB_OUTPUT"
 
-      - name: Wait for WhatsApp ready and measure
-        id: ready
+      - name: Wait for WhatsApp ready
         shell: bash
         run: |
           set -euo pipefail
-          control=/tmp/gizbar-debug/deploy-control
-          token='${{ steps.timing.outputs.token }}'
-          started_ms='${{ steps.timing.outputs.started_ms }}'
-          short_sha='${{ steps.timing.outputs.short_sha }}'
-          control_ready='${{ steps.timing.outputs.control_ready }}'
-
+          short_sha="${GITHUB_SHA:0:7}"
           for attempt in {1..720}; do
-            if [ "$control_ready" = true ] && [ -r "$control/update_ready_ack.json" ]; then
-              line=$(python3 - "$control/update_ready_ack.json" "$token" <<'PY' 2>/dev/null || true
-          import json,sys
-          try:
-              d=json.load(open(sys.argv[1]))
-              if d.get('token') == sys.argv[2]:
-                  print(f"{d.get('readyAtMs','')} {d.get('elapsedMs','')}")
-          except Exception:
-              pass
-          PY
-              )
-              if [ -n "$line" ]; then
-                ready_ms=${line%% *}
-                elapsed_ms=${line#* }
-                echo "UPDATE_READY_ACK ready_ms=$ready_ms elapsed_ms=$elapsed_ms"
-                echo "ready_ms=$ready_ms" >> "$GITHUB_OUTPUT"
-                echo "elapsed_ms=$elapsed_ms" >> "$GITHUB_OUTPUT"
-                exit 0
-              fi
-            fi
-
             if pgrep -f "gizbar:notified:${short_sha}" >/dev/null; then
-              now_ms=$(date +%s%3N)
-              elapsed_ms=$((now_ms-started_ms))
-              echo "Legacy ready confirmation elapsed_ms=$elapsed_ms"
-              echo "ready_ms=$now_ms" >> "$GITHUB_OUTPUT"
-              echo "elapsed_ms=$elapsed_ms" >> "$GITHUB_OUTPUT"
+              echo 'Gizbar reached ready state'
               exit 0
             fi
-
             if grep -q '===== QR חדש =====' /tmp/gizbar-debug/runtime.log 2>/dev/null; then
               echo 'WhatsApp session requires pairing again'
               exit 1
             fi
             sleep 0.25
           done
-
           echo 'Gizbar did not reach ready state within 180 seconds'
           tail -n 120 /tmp/gizbar-debug/runtime.log 2>/dev/null || true
           exit 1
 
-      - name: Report update speed
+      - name: Diagnostics
         if: always()
         shell: bash
         run: |
-          echo '=== GIZBAR UPDATE SPEED ==='
-          echo "commit=${GITHUB_SHA:0:7}"
-          echo "pre_notice=${{ steps.timing.outputs.pre_notice }}"
-          echo "deploy_command_ms=${{ steps.deploy.outputs.deploy_ms }}"
-          echo "message_to_ready_ms=${{ steps.ready.outputs.elapsed_ms }}"
-          python3 - <<'PY'
-          value='${{ steps.ready.outputs.elapsed_ms }}'
-          try:
-              print(f'message_to_ready_seconds={int(value)/1000:.2f}')
-          except Exception:
-              print('message_to_ready_seconds=unknown')
-          PY
+          echo '=== disk ==='
+          df -h / || true
           echo '=== runtime tail ==='
-          tail -n 80 /tmp/gizbar-debug/runtime.log 2>/dev/null || true
+          tail -n 100 /tmp/gizbar-debug/runtime.log 2>/dev/null || true
