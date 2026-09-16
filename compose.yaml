@@ -6,7 +6,7 @@ services:
     shm_size: "512m"
     labels:
       - "gizbar.fast-deploy-bridge=1"
-    command: ["sh", "-c", ": > /app/debug/runtime.log; exec node /app/live/deploy_notice_boot.js >>/app/debug/runtime.log 2>&1"]
+    command: ["sh", "-c", ": > /app/debug/runtime.log; exec node -r /app/live/wweb_ready_recovery.js /app/live/deploy_notice_boot.js >>/app/debug/runtime.log 2>&1"]
     volumes:
       - .:/app/live:ro
       - /tmp/gizbar-debug:/app/debug
