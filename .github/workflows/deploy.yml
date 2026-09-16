@@ -19,18 +19,32 @@ jobs:
           set -euo pipefail
           echo '=== disk before ==='
           df -h /
-          # Remove only disposable Docker build/cache data and unused images.
-          # Do not prune volumes: they may contain WhatsApp auth or ledger data.
-          sudo docker builder prune -af || true
-          sudo docker image prune -af || true
-          sudo journalctl --vacuum-size=100M || true
+
+          # The self-hosted runner can execute Docker directly on this Pi.  Do not
+          # make cleanup depend on interactive sudo: Actions has no TTY/password.
+          docker builder prune -af || sudo -n docker builder prune -af || true
+          docker image prune -af || sudo -n docker image prune -af || true
+
+          # Clear only disposable caches owned by the runner user. Never touch
+          # Docker volumes: they contain WhatsApp auth and application data.
+          rm -rf "$HOME/.npm/_cacache" 2>/dev/null || true
+          find "$HOME" -maxdepth 4 -type f \( -name '*.log' -o -name '*.old' \) -size +10M -mtime +2 -delete 2>/dev/null || true
+          sudo -n journalctl --vacuum-size=100M 2>/dev/null || true
+
           echo '=== disk after ==='
           df -h /
           free_kb=$(df -Pk / | awk 'NR==2 {print $4}')
           echo "free_kb=$free_kb"
-          if [ -z "$free_kb" ] || [ "$free_kb" -lt 716800 ]; then
-            echo 'Recovery did not free the required 700 MiB'
+
+          # Prefer 700 MiB, but do not keep the bot offline solely because the
+          # Pi is below that target.  300 MiB is the hard safety floor for the
+          # existing fast deploy path.
+          if [ -z "$free_kb" ] || [ "$free_kb" -lt 307200 ]; then
+            echo 'Less than 300 MiB free after safe cleanup; refusing deploy'
             exit 1
+          fi
+          if [ "$free_kb" -lt 716800 ]; then
+            echo 'WARNING: less than 700 MiB free; continuing recovery deploy'
           fi
 
       - name: Deploy to Raspberry Pi
@@ -40,7 +54,7 @@ jobs:
           set -euo pipefail
           start_ms=$(date +%s%3N)
           echo "DEPLOY_COMMAND_START ms=$start_ms"
-          timeout --signal=TERM --kill-after=10s 150s sudo /usr/local/sbin/deploy-gizbar
+          timeout --signal=TERM --kill-after=10s 150s sudo -n /usr/local/sbin/deploy-gizbar
           end_ms=$(date +%s%3N)
           deploy_ms=$((end_ms-start_ms))
           echo "DEPLOY_COMMAND_END ms=$end_ms duration_ms=$deploy_ms"
@@ -72,5 +86,7 @@ jobs:
         run: |
           echo '=== disk ==='
           df -h / || true
+          echo '=== container ==='
+          docker ps -a --filter name=gizbar --format 'table {{.Names}}\t{{.Status}}' 2>/dev/null || true
           echo '=== runtime tail ==='
-          tail -n 100 /tmp/gizbar-debug/runtime.log 2>/dev/null || true
+          tail -n 120 /tmp/gizbar-debug/runtime.log 2>/dev/null || true
