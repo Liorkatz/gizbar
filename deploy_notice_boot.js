@@ -169,23 +169,25 @@ async function sendPreUpdateNotice(request) {
       '1/3 📤 קוד חדש נשלח ל-GH',
       `Ver: ${shortCommit(request.commit)}`
     ].join('\n')
-    const { sent, ack } = await sendAndConfirm(target, text, 2, 12000)
-    if (ack === null) {
-      throw new Error('1/3 was sent but not delivery-confirmed before timeout')
-    }
+    const sent = await gizbarClient.sendMessage(target, text)
+
+    // Do not retry this stage on missing WhatsApp ACKs.  A self-chat can
+    // report ACKs late or out of order, which previously caused a resend loop.
+    // Give the current WhatsApp session time to flush the message before
+    // allowing the deploy helper to restart the container.
+    await new Promise(resolve => setTimeout(resolve, 1800))
+
     writeJson(PRE_ACK_FILE, {
       token: request.token,
       commit: request.commit || null,
       sentAtMs,
       sentAt: new Date(sentAtMs).toISOString(),
       target,
-      messageId: sent?.id?._serialized || null,
-      ack
+      messageId: sent?.id?._serialized || null
     })
-    console.log(`✅ PRE_UPDATE_NOTICE_DELIVERED token=${request.token} commit=${shortCommit(request.commit)} ack=${ack}`)
+    console.log(`✅ PRE_UPDATE_NOTICE_SENT_ONCE token=${request.token} commit=${shortCommit(request.commit)}`)
   } catch (err) {
-    lastRequestToken = null
-    console.error('❌ PRE_UPDATE_ACK_FAILED:', err?.message || err)
+    console.error('❌ PRE_UPDATE_NOTICE_FAILED:', err?.message || err)
   }
 }
 
@@ -198,18 +200,15 @@ async function announceServiceUp(timing) {
   if (!target) return
 
   try {
-    const { sent, ack } = await sendAndConfirm(target, '2/3 🔄 השירות עלה מחדש', 2, 12000)
-    if (ack === null) {
-      throw new Error('2/3 was sent but not delivery-confirmed before timeout')
-    }
+    const sent = await gizbarClient.sendMessage(target, '2/3 🔄 השירות עלה מחדש')
+    await new Promise(resolve => setTimeout(resolve, 1200))
     writeJson(SERVICE_ACK_FILE, {
       token: timing.token,
       commit: timing.commit || null,
       sentAtMs: Date.now(),
-      messageId: sent?.id?._serialized || null,
-      ack
+      messageId: sent?.id?._serialized || null
     })
-    console.log(`✅ UPDATE_SERVICE_NOTICE_DELIVERED token=${timing.token} ack=${ack}`)
+    console.log(`✅ UPDATE_SERVICE_NOTICE_SENT_ONCE token=${timing.token}`)
   } catch (err) {
     console.error('❌ UPDATE_SERVICE_NOTICE_FAILED:', err?.message || err)
   }
