@@ -260,7 +260,6 @@ async function sendStartupNotice() {
 client.on('ready', () => {
   process.title = 'gizbar:ready'
   console.log(`\n✅ הגיזבר מחובר ומוכן [${DIAG_MARKER}] commit=${COMMIT_SHORT}`)
-  void sendStartupNotice()
 })
 
 client.on('auth_failure', msg => console.error('❌ כשל באימות:', msg))

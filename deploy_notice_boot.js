@@ -10,6 +10,7 @@ const DEPLOY_MARKER = '/app/live/.deployed_commit'
 const REQUEST_FILE = path.join(CONTROL_DIR, 'pre_update_request.json')
 const PRE_ACK_FILE = path.join(CONTROL_DIR, 'pre_update_ack.json')
 const TIMING_FILE = path.join(CONTROL_DIR, 'deploy_timing.json')
+const SERVICE_ACK_FILE = path.join(CONTROL_DIR, 'update_service_ack.json')
 const READY_ACK_FILE = path.join(CONTROL_DIR, 'update_ready_ack.json')
 const COMPLETE_ACK_FILE = path.join(CONTROL_DIR, 'update_complete_ack.json')
 
@@ -114,19 +115,45 @@ async function sendPreUpdateNotice(request) {
   const sentAtMs = Date.now()
 
   try {
+    const text = [
+      '1/3 📤 קוד חדש נשלח ל-GH',
+      `Ver: ${shortCommit(request.commit)}`
+    ].join('\n')
+    const sent = await gizbarClient.sendMessage(target, text)
     writeJson(PRE_ACK_FILE, {
       token: request.token,
       commit: request.commit || null,
       sentAtMs,
       sentAt: new Date(sentAtMs).toISOString(),
       target,
-      messageId: null,
-      silent: true
+      messageId: sent?.id?._serialized || null
     })
-    console.log(`✅ PRE_UPDATE_ACK_WRITTEN_SILENTLY token=${request.token} commit=${shortCommit(request.commit)}`)
+    console.log(`✅ PRE_UPDATE_NOTICE_SENT token=${request.token} commit=${shortCommit(request.commit)}`)
   } catch (err) {
     lastRequestToken = null
     console.error('❌ PRE_UPDATE_ACK_FAILED:', err?.message || err)
+  }
+}
+
+async function announceServiceUp(timing) {
+  if (!gizbarClient || !timing?.token) return
+  const previous = readJson(SERVICE_ACK_FILE)
+  if (previous?.token === timing.token) return
+
+  const target = adminTarget()
+  if (!target) return
+
+  try {
+    const sent = await gizbarClient.sendMessage(target, '2/3 🔄 השירות עלה מחדש')
+    writeJson(SERVICE_ACK_FILE, {
+      token: timing.token,
+      commit: timing.commit || null,
+      sentAtMs: Date.now(),
+      messageId: sent?.id?._serialized || null
+    })
+    console.log(`✅ UPDATE_SERVICE_NOTICE_SENT token=${timing.token}`)
+  } catch (err) {
+    console.error('❌ UPDATE_SERVICE_NOTICE_FAILED:', err?.message || err)
   }
 }
 
@@ -148,9 +175,8 @@ async function announceCompleted(timing, readyAtMs) {
 
   setTimeout(async () => {
     const text = [
-      '✅ עדכון הקוד הסתיים.',
-      `🔖 Commit: ${shortCommit(timing.commit)}`,
-      `⏱️ זמן עדכון: ${elapsedSec} שניות`
+      '3/3 ✅ הגיזבר פעיל',
+      `Ver: ${shortCommit(timing.commit)}`
     ].join('\n')
 
     try {
@@ -201,6 +227,10 @@ Client.prototype.initialize = async function patchedInitialize(...args) {
 
   this.once('authenticated', () => {
     console.log(`⏱️ STARTUP_PHASE authenticated_ms=${Date.now() - initializeAt}`)
+    const timing = readJson(TIMING_FILE)
+    if (timing?.token) {
+      setTimeout(() => void announceServiceUp(timing), 1500)
+    }
   })
 
   this.once('ready', () => {
