@@ -151,6 +151,13 @@ async function waitForToken(file, token, timeoutMs = 20000) {
 
 async function sendPreUpdateNotice(request) {
   if (!gizbarClient || !readySeen || !request?.token || request.token === lastRequestToken) return
+
+  const previous = readJson(PRE_ACK_FILE)
+  if (previous?.token === request.token) {
+    lastRequestToken = request.token
+    return
+  }
+
   const target = adminTarget()
   if (!target) return
 
