@@ -106,6 +106,49 @@ function shortCommit(value) {
   return typeof value === 'string' && value.length >= 7 ? value.slice(0, 7) : 'unknown'
 }
 
+function waitForMessageAck(messageIdRef, minAck = 2, timeoutMs = 12000) {
+  return new Promise(resolve => {
+    let timer = null
+    const finish = result => {
+      if (timer) clearTimeout(timer)
+      gizbarClient?.removeListener('message_ack', onAck)
+      resolve(result)
+    }
+    const onAck = (msg, ack) => {
+      const currentId = messageIdRef()
+      if (!currentId) return
+      if (msg?.id?._serialized !== currentId) return
+      if (Number(ack) >= minAck) finish({ ack: Number(ack) })
+    }
+    gizbarClient?.on('message_ack', onAck)
+    timer = setTimeout(() => finish(null), timeoutMs)
+  })
+}
+
+async function sendAndConfirm(target, text, minAck = 2, timeoutMs = 12000) {
+  let sentId = null
+  const waiter = waitForMessageAck(() => sentId, minAck, timeoutMs)
+  const sent = await gizbarClient.sendMessage(target, text)
+  sentId = sent?.id?._serialized || null
+
+  if (Number(sent?.ack) >= minAck) {
+    return { sent, ack: Number(sent.ack) }
+  }
+
+  const confirmed = await waiter
+  return { sent, ack: confirmed?.ack ?? null }
+}
+
+async function waitForToken(file, token, timeoutMs = 20000) {
+  const deadline = Date.now() + timeoutMs
+  while (Date.now() < deadline) {
+    const value = readJson(file)
+    if (value?.token === token) return value
+    await new Promise(resolve => setTimeout(resolve, 250))
+  }
+  return null
+}
+
 async function sendPreUpdateNotice(request) {
   if (!gizbarClient || !readySeen || !request?.token || request.token === lastRequestToken) return
   const target = adminTarget()
@@ -119,16 +162,20 @@ async function sendPreUpdateNotice(request) {
       '1/3 📤 קוד חדש נשלח ל-GH',
       `Ver: ${shortCommit(request.commit)}`
     ].join('\n')
-    const sent = await gizbarClient.sendMessage(target, text)
+    const { sent, ack } = await sendAndConfirm(target, text, 2, 12000)
+    if (ack === null) {
+      throw new Error('1/3 was sent but not delivery-confirmed before timeout')
+    }
     writeJson(PRE_ACK_FILE, {
       token: request.token,
       commit: request.commit || null,
       sentAtMs,
       sentAt: new Date(sentAtMs).toISOString(),
       target,
-      messageId: sent?.id?._serialized || null
+      messageId: sent?.id?._serialized || null,
+      ack
     })
-    console.log(`✅ PRE_UPDATE_NOTICE_SENT token=${request.token} commit=${shortCommit(request.commit)}`)
+    console.log(`✅ PRE_UPDATE_NOTICE_DELIVERED token=${request.token} commit=${shortCommit(request.commit)} ack=${ack}`)
   } catch (err) {
     lastRequestToken = null
     console.error('❌ PRE_UPDATE_ACK_FAILED:', err?.message || err)
@@ -144,14 +191,18 @@ async function announceServiceUp(timing) {
   if (!target) return
 
   try {
-    const sent = await gizbarClient.sendMessage(target, '2/3 🔄 השירות עלה מחדש')
+    const { sent, ack } = await sendAndConfirm(target, '2/3 🔄 השירות עלה מחדש', 2, 12000)
+    if (ack === null) {
+      throw new Error('2/3 was sent but not delivery-confirmed before timeout')
+    }
     writeJson(SERVICE_ACK_FILE, {
       token: timing.token,
       commit: timing.commit || null,
       sentAtMs: Date.now(),
-      messageId: sent?.id?._serialized || null
+      messageId: sent?.id?._serialized || null,
+      ack
     })
-    console.log(`✅ UPDATE_SERVICE_NOTICE_SENT token=${timing.token}`)
+    console.log(`✅ UPDATE_SERVICE_NOTICE_DELIVERED token=${timing.token} ack=${ack}`)
   } catch (err) {
     console.error('❌ UPDATE_SERVICE_NOTICE_FAILED:', err?.message || err)
   }
@@ -247,7 +298,15 @@ Client.prototype.initialize = async function patchedInitialize(...args) {
         elapsedMs: timing.startedAtMs ? Math.max(0, readyAtMs - Number(timing.startedAtMs)) : null
       })
       console.log(`✅ UPDATE_READY_ACK token=${timing.token} elapsed_ms=${timing.startedAtMs ? Math.max(0, readyAtMs - Number(timing.startedAtMs)) : 'unknown'}`)
-      void announceCompleted(timing, readyAtMs)
+      void (async () => {
+        const serviceAck = await waitForToken(SERVICE_ACK_FILE, timing.token, 20000)
+        if (!serviceAck) {
+          console.error(`❌ UPDATE_SEQUENCE_FAILED token=${timing.token}: 2/3 delivery was not confirmed`)
+          return
+        }
+        await new Promise(resolve => setTimeout(resolve, 1000))
+        void announceCompleted(timing, readyAtMs)
+      })()
     }
   })
 
