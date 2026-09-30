@@ -20,30 +20,21 @@ function installAdminPanel(ctx) {
     .replace(/[!?.,;:]+$/u, '')
     .trim()
 
-  function selfTarget(msg) {
+  async function selfTarget(msg) {
     if (!msg?.fromMe) return null
     const me = client.info?.wid?._serialized
     if (!me) return null
 
-    const { from, to, author } = msg
-    const remote = msg.id?.remote
-
-    // Normal Message Yourself chat: all message endpoints are our own WhatsApp ID.
-    if (from === me && to === me && remote === me) return me
-
-    // WhatsApp may represent Message Yourself with an @lid ID. Do not treat every
-    // outbound @lid chat as self-chat: a new/unsaved contact can also use @lid.
-    // For a real self LID message, whatsapp-web.js reports the LID as both the
-    // remote chat and author.
-    if (
-      from === me &&
-      typeof to === 'string' &&
-      to.endsWith('@lid') &&
-      remote === to &&
-      author === to
-    ) return to
-
-    return null
+    try {
+      const chat = await msg.getChat()
+      if (!chat || chat.isGroup) return null
+      const contact = await chat.getContact()
+      if (!contact?.isMe) return null
+      return chat.id?._serialized || msg.id?.remote || me
+    } catch {
+      const remote = msg.id?.remote
+      return msg.from === me && msg.to === me && remote === me ? me : null
+    }
   }
 
   const groups = () => getConfig().connectedGroups || []
@@ -455,8 +446,8 @@ function installAdminPanel(ctx) {
     return false
   }
 
-  client.prependListener('message_create', msg => {
-    const target=selfTarget(msg)
+  client.prependListener('message_create', async msg => {
+    const target=await selfTarget(msg)
     if (!target) return
     const text=norm(msg.body)
     const candidate =
