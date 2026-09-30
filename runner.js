@@ -24,11 +24,25 @@ function installAdminPanel(ctx) {
     if (!msg?.fromMe) return null
     const me = client.info?.wid?._serialized
     if (!me) return null
-    const { from, to } = msg
+
+    const { from, to, author } = msg
     const remote = msg.id?.remote
+
+    // Normal Message Yourself chat: all message endpoints are our own WhatsApp ID.
     if (from === me && to === me && remote === me) return me
-    if (from === me && typeof to === 'string' && to.endsWith('@lid') && remote === to) return to
-    if (typeof from === 'string' && from.endsWith('@lid') && to === from && remote === from) return from
+
+    // WhatsApp may represent Message Yourself with an @lid ID. Do not treat every
+    // outbound @lid chat as self-chat: a new/unsaved contact can also use @lid.
+    // For a real self LID message, whatsapp-web.js reports the LID as both the
+    // remote chat and author.
+    if (
+      from === me &&
+      typeof to === 'string' &&
+      to.endsWith('@lid') &&
+      remote === to &&
+      author === to
+    ) return to
+
     return null
   }
 
