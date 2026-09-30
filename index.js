@@ -326,19 +326,22 @@ function menuChoice(text) {
   return choices[text] || text
 }
 
-function getSelfTargetId(msg) {
+async function getSelfTargetId(msg) {
   if (!msg?.fromMe) return null
 
   const me = client.info?.wid?._serialized
-  if (!me || msg.from !== me) return null
+  if (!me) return null
 
-  const to = msg.to
-  const remote = msg.id?.remote
-  const author = msg.author
-
-  if (to === me && remote === me) return me
-  if (typeof to === 'string' && to.endsWith('@lid') && remote === to && author === to) return to
-  return null
+  try {
+    const chat = await msg.getChat()
+    if (!chat || chat.isGroup) return null
+    const contact = await chat.getContact()
+    if (!contact?.isMe) return null
+    return chat.id?._serialized || msg.id?.remote || me
+  } catch {
+    const remote = msg.id?.remote
+    return msg.from === me && msg.to === me && remote === me ? me : null
+  }
 }
 
 function isGroupChatId(value) {
@@ -929,7 +932,7 @@ client.on('message_create', async msg => {
   try {
     if (await handleGroupMessage(msg)) return
 
-    const selfId = getSelfTargetId(msg)
+    const selfId = await getSelfTargetId(msg)
     if (!selfId) return
     rememberSelfId(selfId)
 
