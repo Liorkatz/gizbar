@@ -95,7 +95,7 @@ CHANNEL_MENU_FILE=DB.parent/"channel-menu-v14.json"
 CHANNEL_TEXT=("🏝️ פנסיה או פשיטת רגל | Retire Early\n"
               "מרכז הבקרה הקבוע — לחץ על כפתור לקבלת מידע או הפעלת סריקה.\n"
               "🟢 פעיל: סריקה, תיק וירטואלי, מעקב יום–יומיים והצעות ניסוי באישור בעל הערוץ.\n"
-              "📰 ניטור חדשות פרטי אוטומטי; ניתוח השפעה מלא לפי כלי המקור טרם הושלם.\n"
+              "📰 ניטור חדשות פרטי אוטומטי ודירוג Stockbee מקורי. ניתוח השפעה וכלי המקור הנוספים טרם הושלמו.\n"
               "לא מפרסמים מניות שאינן עומדות בתנאים. פרסום נתוני שוק ואיתותים לערוץ ממתין לאימות רישוי. אין מסחר אמיתי.")
 CHANNEL_ROWS=[
 [("📊 מצב המערכת","status"),("🔄 הפעל סריקה","scan")],
@@ -143,7 +143,7 @@ def channel_callback(callback):
             "status":get_status(),
             "picks":"הצעות מחקר אישיות נשלחות לבעל הערוץ בלבד. אין פרסום נתוני שוק ללא אישור רישוי.",
             "market":"ניתוח Market Environment דורש WebSearch/WebFetch. טרם שולב.",
-            "momentum":"Stockbee Momentum Burst ו-VCP טרם שולבו; נדרש מקור OHLCV מתאים ובדיקת התאמה לטווח 1–2 ימים.",
+            "momentum":"מנוע הדירוג המקורי Stockbee שולב באמצעות Alpaca. A/A- בלבד לבדיקה ידנית. VCP טרם שולב; טווח 1–2 ימים בניסוי.",
             "news":"ניטור חדשות מופעל; 5 דקות במסחר, 15 דקות מחוץ לשעות הרגילות ו-60 בלילה ובימי חופש. ניתוח השפעה מלא טרם שולב.",
             "settings":f"ניטור: {CONFIG['news_regular_minutes']}/{CONFIG['news_extended_minutes']}/{CONFIG['news_off_minutes']} דקות. סף {CONFIG['min_score']}. חלון {CONFIG['preopen_minutes']} דקות. קובץ settings_v17.json.",
             "universe":f"{len(scanner.SYMBOLS)} ניירות: "+", ".join(scanner.SYMBOLS),
