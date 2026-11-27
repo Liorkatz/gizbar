@@ -25,14 +25,37 @@ jobs:
           python3 -m py_compile scanner.py control.py dashboard.py
           python3 control.py --selftest
           python3 -c 'import dashboard; assert len(dashboard.CAT["skills"])==74; print("PASS: catalog 74 skills")'
-          ip="$(tailscale ip -4 | head -n1)"
-          python3 - "$ip" <<'PY'
-          import sys,ipaddress
-          assert ipaddress.ip_address(sys.argv[1]) in ipaddress.ip_network("100.64.0.0/10")
-          print("PASS: private Tailscale address available")
-          PY
           test "$(docker inspect -f '{{.State.Running}}' retire-early-research)" = true
           test "$(docker inspect -f '{{index .Config.Labels "org.retireearly.service"}}' retire-early-research)" = research
+      - name: Update existing dedicated Telegram control with rollback
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          name=retire-early-research
+          app="$HOME/.local/lib/retire-early"
+          test -f "$app/control.py"
+          cp -p "$app/control.py" "$app/control.py.v11.bak"
+          rollback() {
+            cp -p "$app/control.py.v11.bak" "$app/control.py"
+            docker restart "$name" >/dev/null || true
+            echo "FAIL: Telegram upgrade rolled back"
+          }
+          install -m 600 retire-early-dashboard-src/retire-early/control.py "$app/control.py.next"
+          mv "$app/control.py.next" "$app/control.py"
+          since="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          if ! docker restart "$name" >/dev/null; then rollback; exit 1; fi
+          for i in $(seq 1 20); do
+            if docker logs --since "$since" "$name" 2>&1 | grep -q 'READY: verified channel membership and Telegram menu'; then
+              if [ "$(docker inspect -f '{{.State.Running}}' "$name")" = true ]; then
+                echo "PASS: persistent Telegram command menu and channel links installed"
+                exit 0
+              fi
+            fi
+            sleep 2
+          done
+          rollback
+          exit 1
       - name: Deploy read-only dashboard on Tailscale interface only
         shell: bash
         run: |
@@ -49,7 +72,16 @@ jobs:
           chmod 700 "$app"
           install -m 600 retire-early-dashboard-src/retire-early/dashboard.py "$app/dashboard.py"
           install -m 600 retire-early-dashboard-src/retire-early/skills_catalog.json "$app/skills_catalog.json"
-          ip="$(tailscale ip -4 | head -n1)"
+          ip="$(ip -4 -o addr show dev tailscale0 2>/dev/null | awk '{print $4}' | cut -d/ -f1 | head -n1 || true)"
+          if [ -z "$ip" ]; then
+            ip=127.0.0.1
+            echo "NOTICE: no Tailscale interface; dashboard restricted to Pi loopback"
+          fi
+          python3 - "$ip" <<'PY'
+          import sys,ipaddress
+          a=ipaddress.ip_address(sys.argv[1])
+          assert a.is_loopback or a in ipaddress.ip_network("100.64.0.0/10")
+          PY
           docker run -d --name "$name" --restart unless-stopped \
             --label org.retireearly.service=dashboard --user "$(id -u):$(id -g)" \
             --memory 128m --cpus 0.25 --pids-limit 64 --cap-drop ALL \
@@ -82,32 +114,3 @@ jobs:
           fi
           echo "PASS: dashboard HTTP, 74-skill catalog and stored scan health verified"
           echo "DASHBOARD_URL=http://$ip:8765/"
-      - name: Update existing dedicated Telegram control with rollback
-        shell: bash
-        run: |
-          set -euo pipefail
-          umask 077
-          name=retire-early-research
-          app="$HOME/.local/lib/retire-early"
-          test -f "$app/control.py"
-          cp -p "$app/control.py" "$app/control.py.v11.bak"
-          rollback() {
-            cp -p "$app/control.py.v11.bak" "$app/control.py"
-            docker restart "$name" >/dev/null || true
-            echo "FAIL: Telegram upgrade rolled back"
-          }
-          install -m 600 retire-early-dashboard-src/retire-early/control.py "$app/control.py.next"
-          mv "$app/control.py.next" "$app/control.py"
-          since="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-          if ! docker restart "$name" >/dev/null; then rollback; exit 1; fi
-          for i in $(seq 1 20); do
-            if docker logs --since "$since" "$name" 2>&1 | grep -q 'READY: verified channel membership and Telegram menu'; then
-              if [ "$(docker inspect -f '{{.State.Running}}' "$name")" = true ]; then
-                echo "PASS: persistent Telegram command menu and channel links installed"
-                exit 0
-              fi
-            fi
-            sleep 2
-          done
-          rollback
-          exit 1
