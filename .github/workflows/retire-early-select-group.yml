@@ -1,0 +1,48 @@
+name: Retire Early explicit group selection
+on:
+  push:
+    branches: [stock-pi-preflight-20261127]
+    paths: ['.github/workflows/retire-early-select-group.yml']
+permissions:
+  contents: read
+jobs:
+  select:
+    runs-on: [self-hosted, gizbar]
+    timeout-minutes: 2
+    steps:
+      - name: Offer group selection in verified private bot chat
+        env:
+          BOT_TOKEN: ${{ secrets.RetireEarlyStocksBotSecretapi }}
+        run: |
+          python3 - <<'PY'
+          import os,sys,json,re,urllib.request,urllib.error
+          token=os.environ.get("BOT_TOKEN","")
+          if not re.fullmatch(r"[0-9]+:[A-Za-z0-9_-]+",token): sys.exit("Missing bot token")
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self,*args,**kwargs): return None
+          opener=urllib.request.build_opener(NoRedirect())
+          def api(method,payload):
+              req=urllib.request.Request("https://api.telegram.org/bot"+token+"/"+method,data=json.dumps(payload).encode(),headers={"Content-Type":"application/json"},method="POST")
+              try:
+                  with opener.open(req,timeout=15) as response: body=json.load(response)
+              except urllib.error.HTTPError as e: sys.exit(method+" HTTP "+str(e.code))
+              except Exception: sys.exit(method+" request failed")
+              if not body.get("ok"): sys.exit(method+" API failure")
+              return body["result"]
+          bot=api("getMe",{})
+          if bot.get("username","").lower()!="retireearlystocksbot": sys.exit("Unexpected bot")
+          if api("getWebhookInfo",{}).get("url"): sys.exit("Webhook active")
+          updates=api("getUpdates",{"timeout":0,"limit":100})
+          owners=set()
+          for update in updates:
+              msg=update.get("message",{})
+              chat=msg.get("chat",{})
+              sender=msg.get("from",{})
+              if chat.get("type")=="private" and chat.get("id")==sender.get("id") and not sender.get("is_bot") and msg.get("text","").strip()=="RETIRE2711":
+                  owners.add(chat["id"])
+          if len(owners)!=1 or len(updates)>=100: sys.exit("No unique paired private chat")
+          uid=next(iter(owners))
+          sent=api("sendMessage",{"chat_id":uid,"text":"🏝️ בחר את קבוצת פנסיה או פשיטת רגל באמצעות הכפתור למטה. בחירתך תשתף את מזהה הקבוצה עם הבוט בלבד.","reply_markup":{"keyboard":[[{"text":"בחר קבוצה","request_chat":{"request_id":27112026,"chat_is_channel":False,"bot_is_member":True,"request_title":True}}]],"resize_keyboard":True,"one_time_keyboard":True}})
+          if not sent.get("message_id"): sys.exit("Send not confirmed")
+          print("PASS: group selection button sent to paired private chat")
+          PY
