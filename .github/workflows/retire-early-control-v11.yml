@@ -66,7 +66,7 @@ jobs:
             --label org.retireearly.service=research --user "$(id -u):$(id -g)" \
             --memory 256m --cpus 0.5 --pids-limit 64 --cap-drop ALL \
             --security-opt no-new-privileges --read-only --tmpfs /tmp:rw,noexec,nosuid,size=16m \
-            --log-opt max-size=2m --log-opt max-file=3 \
+            --log-driver json-file --log-opt max-size=2m --log-opt max-file=3 \
             --mount "type=bind,source=$app,target=/app,readonly" \
             --mount "type=bind,source=$data,target=/data" \
             --mount "type=bind,source=$conf/credentials.json,target=/run/retire-credentials.json,readonly" \
