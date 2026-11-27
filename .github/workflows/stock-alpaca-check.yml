@@ -1,0 +1,51 @@
+name: Stock Alpaca read-only connectivity
+on:
+  push:
+    branches: [stock-pi-preflight-20261127]
+    paths: ['.github/workflows/stock-alpaca-check.yml']
+permissions:
+  contents: read
+jobs:
+  alpaca:
+    runs-on: [self-hosted, gizbar]
+    timeout-minutes: 3
+    steps:
+      - name: Verify paper account and market data without exposing secrets
+        env:
+          ALPACA_API_KEY: ${{ secrets.ALPACA_API_KEY }}
+          ALPACA_SECRET_KEY: ${{ secrets.ALPACA_SECRET_KEY }}
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import os, json, sys
+          from urllib.request import Request, build_opener, HTTPRedirectHandler
+          from urllib.error import HTTPError, URLError
+          key = os.environ.get("ALPACA_API_KEY", "")
+          secret = os.environ.get("ALPACA_SECRET_KEY", "")
+          if not key or not secret:
+              sys.exit("FAIL: one or both repository secrets are missing")
+          print("PASS: both secret variables populated", flush=True)
+          class NoRedirect(HTTPRedirectHandler):
+              def redirect_request(self, *args, **kwargs):
+                  return None
+          opener = build_opener(NoRedirect())
+          def get(label, url):
+              req = Request(url, headers={"APCA-API-KEY-ID": key, "APCA-API-SECRET-KEY": secret, "Accept": "application/json"}, method="GET")
+              try:
+                  with opener.open(req, timeout=20) as res:
+                      body = json.load(res)
+                  print(label + ": HTTP 200", flush=True)
+                  return body
+              except HTTPError as e:
+                  sys.exit(label + ": HTTP " + str(e.code))
+              except (URLError, TimeoutError, ValueError):
+                  sys.exit(label + ": connection or response failure")
+          account = get("PAPER_ACCOUNT", "https://paper-api.alpaca.markets/v2/account")
+          print("PAPER_ACTIVE=" + str(account.get("status") == "ACTIVE"), flush=True)
+          bars = get("IEX_MARKET_DATA", "https://data.alpaca.markets/v2/stocks/bars/latest?symbols=AAPL,MSFT,SPY&feed=iex")
+          found = sum(1 for symbol in ("AAPL", "MSFT", "SPY") if isinstance(bars.get("bars", {}).get(symbol), dict))
+          print("IEX_BARS_PRESENT=" + str(found) + "/3", flush=True)
+          if account.get("status") != "ACTIVE" or found == 0:
+              sys.exit("FAIL: active account or data not confirmed")
+          print("PASS: read-only connectivity verified; no orders submitted")
+          PY
