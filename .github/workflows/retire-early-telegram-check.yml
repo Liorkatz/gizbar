@@ -50,11 +50,11 @@ jobs:
               msg = update.get("message", {})
               chat = msg.get("chat", {})
               sender = msg.get("from", {})
-              if chat.get("type") == "private" and not sender.get("is_bot") and chat.get("id") == sender.get("id") and msg.get("text","").split(maxsplit=1)[:1] in [["/start"],["/start@RetireEarlyStocksBot"]]:
+              if chat.get("type") == "private" and not sender.get("is_bot") and chat.get("id") == sender.get("id") and msg.get("text","").strip() == "RETIRE2711":
                   starts.add(chat["id"])
-          print("PRIVATE_START_CANDIDATES=" + str(len(starts)), flush=True)
+          print("PRIVATE_PAIR_CANDIDATES=" + str(len(starts)), flush=True)
           if len(starts) != 1:
-              print("STOP: no unique private Start; test message not sent")
+              print("STOP: no unique private pairing message; test message not sent")
               sys.exit(0)
           if len(updates) >= 100:
               sys.exit("STOP: update queue too large to establish unique candidate")
