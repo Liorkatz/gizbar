@@ -36,7 +36,7 @@ jobs:
           if bot.get("username","").lower()!="retireearlystocksbot": sys.exit("FAIL: unexpected bot")
           print("PASS: bot identity verified",flush=True)
           if call("getWebhookInfo",{}).get("url"): sys.exit("STOP: webhook active")
-          updates=call("getUpdates",{"timeout":0,"limit":100})
+          updates=call("getUpdates",{"timeout":5,"limit":100,"allowed_updates":["message","my_chat_member","callback_query"]})
           def matches(chat):
               title=chat.get("title","")
               title=" ".join(re.sub(r"[^\u05d0-\u05ea\s]"," ",title).split())
@@ -51,8 +51,13 @@ jobs:
               if not isinstance(uid,int) or sender.get("is_bot"): continue
               if chat.get("type")=="private" and chat.get("id")==uid and msg.get("text","").strip()=="RETIRE2711":
                   owners.add(uid)
-              if matches(chat) and msg.get("text","").strip().lower()=="/start@retireearlystocksbot":
+              if matches(chat) and msg.get("text","").strip().lower().split(maxsplit=1)[0:1] in [["/start"],["/start@retireearlystocksbot"]]:
                   commands.append((chat["id"],uid))
+          group_events=[u[f] for u in updates for f in ("message","my_chat_member") if u.get(f,{}).get("chat",{}).get("type") in ("group","supergroup")]
+          print("GROUP_EVENTS="+str(len(group_events)),flush=True)
+          print("GROUP_TITLE_MATCHES="+str(sum(matches(e.get("chat",{})) for e in group_events)),flush=True)
+          print("GROUP_MESSAGES_FROM_PAIRED_OWNER="+str(sum(e.get("from",{}).get("id") in owners and "text" in e for e in group_events)),flush=True)
+          print("GROUP_START_MESSAGES="+str(sum(e.get("text","").strip().lower().split(maxsplit=1)[0:1] in [["/start"],["/start@retireearlystocksbot"]] for e in group_events)),flush=True)
           print("PRIVATE_PAIR_CANDIDATES="+str(len(owners)),flush=True)
           print("GROUP_COMMAND_CANDIDATES="+str(len(set(commands))),flush=True)
           if len(updates)>=100 or len(owners)!=1:
