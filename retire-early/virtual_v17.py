@@ -92,7 +92,7 @@ def history(path=None):
 def pending_message(day=None):
     with connect() as db:
         rows=db.execute("SELECT * FROM proposals WHERE state='pending' AND open_at>? ORDER BY side DESC,score DESC,id LIMIT 12",(time.time(),)).fetchall()
-    text="🎯 מועמדות לניסוי אישי בלבד — לא המלצת קנייה.\nסינון טכני ופריצה מקומי; חדשות נבדקו לזמינות בלבד, חובה לעיין בהן לפני אישור.\nאישור עד הפתיחה; ביצוע מדומה לפי פתיחת IEX והחלקה. מכירה דורשת אישור נפרד."
+    text="🎯 מועמדות לניסוי אישי בלבד — לא המלצת קנייה.\nסינון טכני ו-Stockbee A/A-; חובה לבצע בדיקת גרף, חדשות וסיכון ידנית לפני אישור. אין כאן המלצה מאומתת.\nאישור עד הפתיחה; ביצוע מדומה לפי פתיחת IEX והחלקה. מכירה דורשת אישור נפרד."
     buttons=[]
     for p in rows:
         side="קנייה" if p["side"]=="buy" else "מכירה"
@@ -130,7 +130,16 @@ def cycle(scan_db, notify, paused=False):
         picks=candidates(rows,limit=None,min_score=THRESHOLD) if len(rows)>=math.ceil(.8*len(scanner.SYMBOLS)) else []
         # Require a fresh, successful news query. Headlines are for owner review, not an automated sentiment verdict.
         screened=[]
+        # Upstream scoring is an additional manual-review gate, not a trading signal.
+        if picks:
+            try:
+                import stockbee_v17
+                upstream_results=stockbee_v17.run(max(prior))
+            except Exception:
+                upstream_results={}
+        else:upstream_results={}
         for r in picks:
+            if upstream_results.get(r["symbol"],{}).get("local_action")!="MANUAL_REVIEW_ONLY":continue
             try:
                 news=scanner.request("https://data.alpaca.markets","/v1beta1/news",{"symbols":r["symbol"],"start":(now-timedelta(days=3)).isoformat(),"end":now.isoformat(),"limit":10})
                 if not isinstance(news.get("news"),list):continue
