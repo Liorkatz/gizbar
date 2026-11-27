@@ -143,6 +143,7 @@ def cycle(scan_db, notify, paused=False):
                 screened.append((r["symbol"],r["score"]))
             except Exception:continue
         rows=screened
+        if time.time()>=op:return
         db.execute("BEGIN IMMEDIATE")
         ps=positions(db)
         for p in ps:
@@ -154,7 +155,7 @@ def cycle(scan_db, notify, paused=False):
                 propose(db,cur["date"],op,"buy",symbol,score)
     # No user IDs or prices in logs. Retry notification on failure, without duplicating ledger entries.
     text,markup=pending_message()
-    notify(text,markup)
+    if "אין הצעות ממתינות." not in text:notify(text,markup)
     with connect() as db:
         db.execute("INSERT OR IGNORE INTO notices VALUES(?)",(cur["date"],))
         event(db,None,"daily_notice",cur["date"])
