@@ -61,3 +61,5 @@ jobs:
           msg = call("sendMessage", {"chat_id":next(iter(starts)), "text":"🏝️ Retire Early | בדיקת חיבור\n✅ הודעת ניסיון בלבד. לא הופעל מסחר ולא בוצעה רכישה.\nאם קיבלת את ההודעה, אשר זאת בצ׳אט ChatGPT.", "disable_notification":False})
           print("PASS: Telegram accepted private test message" if msg.get("message_id") else "FAIL: no message ID", flush=True)
           PY
+
+# Retry after user confirmed sending /start.
