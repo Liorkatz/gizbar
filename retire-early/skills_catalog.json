@@ -1,0 +1,376 @@
+{
+  "source": "Liorkatz/claude-trading-skills",
+  "source_blob": "ebc887fa975d74142fae447603b7b150d168bd10",
+  "skills": [
+    {
+      "id": "backtest-expert",
+      "name": "Backtest Expert",
+      "category": "strategy-research"
+    },
+    {
+      "id": "breadth-chart-analyst",
+      "name": "Breadth Chart Analyst",
+      "category": "market-regime"
+    },
+    {
+      "id": "breakout-trade-planner",
+      "name": "Breakout Trade Planner",
+      "category": "swing-opportunity"
+    },
+    {
+      "id": "canslim-screener",
+      "name": "CANSLIM Screener",
+      "category": "swing-opportunity"
+    },
+    {
+      "id": "contrarian-setup-gate",
+      "name": "Contrarian Setup Gate",
+      "category": "trade-planning"
+    },
+    {
+      "id": "cot-contrarian-detector",
+      "name": "COT Contrarian Detector",
+      "category": "market-regime"
+    },
+    {
+      "id": "crypto-regime-analyzer",
+      "name": "Crypto Regime Analyzer",
+      "category": "market-regime"
+    },
+    {
+      "id": "data-quality-checker",
+      "name": "Data Quality Checker",
+      "category": "meta"
+    },
+    {
+      "id": "dividend-growth-pullback-screener",
+      "name": "Dividend Growth Pullback Screener",
+      "category": "dividend-income"
+    },
+    {
+      "id": "downtrend-duration-analyzer",
+      "name": "Downtrend Duration Analyzer",
+      "category": "market-regime"
+    },
+    {
+      "id": "drawdown-circuit-breaker",
+      "name": "Drawdown Circuit Breaker",
+      "category": "trade-planning"
+    },
+    {
+      "id": "dual-axis-skill-reviewer",
+      "name": "Dual Axis Skill Reviewer",
+      "category": "meta"
+    },
+    {
+      "id": "earnings-calendar",
+      "name": "Earnings Calendar",
+      "category": "meta"
+    },
+    {
+      "id": "earnings-trade-analyzer",
+      "name": "Earnings Trade Analyzer",
+      "category": "advanced-satellite"
+    },
+    {
+      "id": "economic-calendar-fetcher",
+      "name": "Economic Calendar Fetcher",
+      "category": "meta"
+    },
+    {
+      "id": "fxmacrodata-calendar",
+      "name": "FXMacroData Calendar",
+      "category": "meta"
+    },
+    {
+      "id": "edge-candidate-agent",
+      "name": "Edge Candidate Agent",
+      "category": "strategy-research"
+    },
+    {
+      "id": "edge-concept-synthesizer",
+      "name": "Edge Concept Synthesizer",
+      "category": "strategy-research"
+    },
+    {
+      "id": "edge-hint-extractor",
+      "name": "Edge Hint Extractor",
+      "category": "strategy-research"
+    },
+    {
+      "id": "edge-pipeline-orchestrator",
+      "name": "Edge Pipeline Orchestrator",
+      "category": "strategy-research"
+    },
+    {
+      "id": "edge-signal-aggregator",
+      "name": "Edge Signal Aggregator",
+      "category": "strategy-research"
+    },
+    {
+      "id": "edge-strategy-designer",
+      "name": "Edge Strategy Designer",
+      "category": "strategy-research"
+    },
+    {
+      "id": "edge-strategy-reviewer",
+      "name": "Edge Strategy Reviewer",
+      "category": "strategy-research"
+    },
+    {
+      "id": "exposure-coach",
+      "name": "Exposure Coach",
+      "category": "market-regime"
+    },
+    {
+      "id": "finviz-screener",
+      "name": "Finviz Screener",
+      "category": "swing-opportunity"
+    },
+    {
+      "id": "ftd-detector",
+      "name": "FTD Detector",
+      "category": "market-regime"
+    },
+    {
+      "id": "futures-position-sizer",
+      "name": "Futures Position Sizer",
+      "category": "trade-planning"
+    },
+    {
+      "id": "ibd-distribution-day-monitor",
+      "name": "IBD Distribution Day Monitor",
+      "category": "market-regime"
+    },
+    {
+      "id": "institutional-flow-tracker",
+      "name": "Institutional Flow Tracker",
+      "category": "advanced-satellite"
+    },
+    {
+      "id": "kanchi-dividend-review-monitor",
+      "name": "Kanchi Dividend Review Monitor",
+      "category": "dividend-income"
+    },
+    {
+      "id": "kanchi-dividend-sop",
+      "name": "Kanchi Dividend SOP",
+      "category": "dividend-income"
+    },
+    {
+      "id": "kanchi-dividend-us-tax-accounting",
+      "name": "Kanchi Dividend US Tax Accounting",
+      "category": "dividend-income"
+    },
+    {
+      "id": "macro-regime-detector",
+      "name": "Macro Regime Detector",
+      "category": "market-regime"
+    },
+    {
+      "id": "manifoldbt-backtester",
+      "name": "manifoldbt Backtester",
+      "category": "strategy-research"
+    },
+    {
+      "id": "market-breadth-analyzer",
+      "name": "Market Breadth Analyzer",
+      "category": "market-regime"
+    },
+    {
+      "id": "market-environment-analysis",
+      "name": "Market Environment Analysis",
+      "category": "market-regime"
+    },
+    {
+      "id": "market-news-analyst",
+      "name": "Market News Analyst",
+      "category": "market-regime"
+    },
+    {
+      "id": "market-top-detector",
+      "name": "Market Top Detector",
+      "category": "market-regime"
+    },
+    {
+      "id": "mt5-robot-tester",
+      "name": "MT5 Robot Tester",
+      "category": "strategy-research"
+    },
+    {
+      "id": "news-reaction-failure-analyzer",
+      "name": "News Reaction Failure Analyzer",
+      "category": "market-regime"
+    },
+    {
+      "id": "options-strategy-advisor",
+      "name": "Options Strategy Advisor",
+      "category": "advanced-satellite"
+    },
+    {
+      "id": "pair-trade-screener",
+      "name": "Pair Trade Screener",
+      "category": "advanced-satellite"
+    },
+    {
+      "id": "parabolic-short-trade-planner",
+      "name": "Parabolic Short Trade Planner",
+      "category": "advanced-satellite"
+    },
+    {
+      "id": "pead-screener",
+      "name": "PEAD Screener",
+      "category": "advanced-satellite"
+    },
+    {
+      "id": "portfolio-manager",
+      "name": "Portfolio Manager",
+      "category": "core-portfolio"
+    },
+    {
+      "id": "position-sizer",
+      "name": "Position Sizer",
+      "category": "trade-planning"
+    },
+    {
+      "id": "pre-trade-discipline-gate",
+      "name": "Pre-Trade Discipline Gate",
+      "category": "trade-planning"
+    },
+    {
+      "id": "residual-edge-analyzer",
+      "name": "Residual Edge Analyzer",
+      "category": "strategy-research"
+    },
+    {
+      "id": "scenario-analyzer",
+      "name": "Scenario Analyzer",
+      "category": "strategy-research"
+    },
+    {
+      "id": "sector-analyst",
+      "name": "Sector Analyst",
+      "category": "market-regime"
+    },
+    {
+      "id": "signal-postmortem",
+      "name": "Signal Postmortem",
+      "category": "trade-memory"
+    },
+    {
+      "id": "skill-designer",
+      "name": "Skill Designer",
+      "category": "meta"
+    },
+    {
+      "id": "skill-idea-miner",
+      "name": "Skill Idea Miner",
+      "category": "meta"
+    },
+    {
+      "id": "skill-integration-tester",
+      "name": "Skill Integration Tester",
+      "category": "meta"
+    },
+    {
+      "id": "stanley-druckenmiller-investment",
+      "name": "Stanley Druckenmiller Investment",
+      "category": "strategy-research"
+    },
+    {
+      "id": "stockbee-20pct-study",
+      "name": "Stockbee 20% Study",
+      "category": "strategy-research"
+    },
+    {
+      "id": "stockbee-episodic-pivot-analyzer",
+      "name": "Stockbee Episodic Pivot Analyzer",
+      "category": "advanced-satellite"
+    },
+    {
+      "id": "stockbee-exhaustion-hammer-screener",
+      "name": "Stockbee Exhaustion Hammer Screener",
+      "category": "swing-opportunity"
+    },
+    {
+      "id": "stockbee-momentum-burst-screener",
+      "name": "Stockbee Momentum Burst Screener",
+      "category": "swing-opportunity"
+    },
+    {
+      "id": "stockbee-setup-fluency-trainer",
+      "name": "Stockbee Setup Fluency Trainer",
+      "category": "trade-memory"
+    },
+    {
+      "id": "strategy-pivot-designer",
+      "name": "Strategy Pivot Designer",
+      "category": "strategy-research"
+    },
+    {
+      "id": "technical-analyst",
+      "name": "Technical Analyst",
+      "category": "trade-planning"
+    },
+    {
+      "id": "theme-detector",
+      "name": "Theme Detector",
+      "category": "swing-opportunity"
+    },
+    {
+      "id": "trade-hypothesis-ideator",
+      "name": "Trade Hypothesis Ideator",
+      "category": "trade-memory"
+    },
+    {
+      "id": "trade-performance-coach",
+      "name": "Trade Performance Coach",
+      "category": "trade-memory"
+    },
+    {
+      "id": "trader-memory-core",
+      "name": "Trader Memory Core",
+      "category": "trade-memory"
+    },
+    {
+      "id": "trading-skills-navigator",
+      "name": "Trading Skills Navigator",
+      "category": "meta"
+    },
+    {
+      "id": "uptrend-analyzer",
+      "name": "Uptrend Analyzer",
+      "category": "market-regime"
+    },
+    {
+      "id": "us-market-bubble-detector",
+      "name": "US Market Bubble Detector",
+      "category": "market-regime"
+    },
+    {
+      "id": "us-stock-analysis",
+      "name": "US Stock Analysis",
+      "category": "trade-planning"
+    },
+    {
+      "id": "value-dividend-screener",
+      "name": "Value Dividend Screener",
+      "category": "dividend-income"
+    },
+    {
+      "id": "vcp-screener",
+      "name": "VCP Screener",
+      "category": "swing-opportunity"
+    },
+    {
+      "id": "weekly-performance-digest",
+      "name": "Weekly Performance Digest",
+      "category": "trade-memory"
+    },
+    {
+      "id": "us-undervalued-growth-screener",
+      "name": "US Undervalued Growth Screener",
+      "category": "core-portfolio"
+    }
+  ]
+}
