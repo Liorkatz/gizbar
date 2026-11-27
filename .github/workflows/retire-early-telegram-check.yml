@@ -1,0 +1,63 @@
+name: RetireEarly Telegram connectivity
+on:
+  push:
+    branches: [stock-pi-preflight-20261127]
+    paths: ['.github/workflows/retire-early-telegram-check.yml']
+permissions:
+  contents: read
+jobs:
+  telegram:
+    runs-on: [self-hosted, gizbar]
+    timeout-minutes: 3
+    steps:
+      - name: Verify bot identity and test private delivery
+        env:
+          BOT_TOKEN: ${{ secrets.RetireEarlyStocksBotSecretapi }}
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import os, sys, json, urllib.request, urllib.error, re
+          token = os.environ.get("BOT_TOKEN", "")
+          if not re.fullmatch(r"[0-9]+:[A-Za-z0-9_-]+", token):
+              sys.exit("FAIL: Telegram secret missing or invalid format")
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self, *args, **kwargs):
+                  return None
+          opener = urllib.request.build_opener(NoRedirect())
+          def call(method, payload):
+              url = "https://api.telegram.org/bot" + token + "/" + method
+              req = urllib.request.Request(url, data=json.dumps(payload).encode(), headers={"Content-Type":"application/json"}, method="POST")
+              try:
+                  with opener.open(req, timeout=20) as response:
+                      data = json.load(response)
+              except urllib.error.HTTPError as e:
+                  sys.exit(method + ": HTTP " + str(e.code))
+              except Exception:
+                  sys.exit(method + ": network or response failure")
+              if not data.get("ok"):
+                  sys.exit(method + ": Telegram API returned failure")
+              return data["result"]
+          bot = call("getMe", {})
+          if not bot.get("is_bot") or bot.get("username", "").lower() != "retireearlystocksbot":
+              sys.exit("FAIL: token does not match expected bot")
+          print("PASS: RetireEarlyStocksBot identity verified", flush=True)
+          webhook = call("getWebhookInfo", {})
+          if webhook.get("url"):
+              sys.exit("STOP: webhook already configured; no changes made")
+          updates = call("getUpdates", {"timeout":0,"limit":100})
+          starts = set()
+          for update in updates:
+              msg = update.get("message", {})
+              chat = msg.get("chat", {})
+              sender = msg.get("from", {})
+              if chat.get("type") == "private" and not sender.get("is_bot") and chat.get("id") == sender.get("id") and msg.get("text","").split(maxsplit=1)[:1] in [["/start"],["/start@RetireEarlyStocksBot"]]:
+                  starts.add(chat["id"])
+          print("PRIVATE_START_CANDIDATES=" + str(len(starts)), flush=True)
+          if len(starts) != 1:
+              print("STOP: no unique private Start; test message not sent")
+              sys.exit(0)
+          if len(updates) >= 100:
+              sys.exit("STOP: update queue too large to establish unique candidate")
+          msg = call("sendMessage", {"chat_id":next(iter(starts)), "text":"🏝️ Retire Early | בדיקת חיבור\n✅ הודעת ניסיון בלבד. לא הופעל מסחר ולא בוצעה רכישה.\nאם קיבלת את ההודעה, אשר זאת בצ׳אט ChatGPT.", "disable_notification":False})
+          print("PASS: Telegram accepted private test message" if msg.get("message_id") else "FAIL: no message ID", flush=True)
+          PY
