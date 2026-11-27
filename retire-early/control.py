@@ -35,7 +35,8 @@ def role(uid):
 
 def menu(owner=False):
     rows=[[{"text":"📋 מצב מערכת","callback_data":"status"},{"text":"🔄 בקש סריקה","callback_data":"scan"}],
-          [{"text":"📚 הסבר על המנוע","callback_data":"help"}]]
+          [{"text":"📚 הסבר על המנוע","callback_data":"help"},{"text":"🧰 כלי ניתוח","callback_data":"skills"}],
+          [{"text":"📣 פתח ערוץ","url":"https://t.me/+-6kS8G4qhJpiYzA8"},{"text":"☰ תפריט","callback_data":"menu"}]]
     if owner:
         rows.append([{"text":"⏸ השהה","callback_data":"pause"},{"text":"▶️ המשך","callback_data":"resume"}])
         rows.append([{"text":"🔬 תוצאות בדיקה אישיות","callback_data":"research"}])
@@ -47,7 +48,7 @@ def send(uid,text,owner=False):
 def get_status():
     with LOCK:
         state=dict(STATE)
-    return "🏝️ Retire Early V1.1\n"+("⏸ בהשהיה" if state["paused"] else "🟢 זמין")+"\n"+("סריקה מתבצעת" if state["running"] else "אין סריקה כרגע")+"\n"+state["result"]+"\nמסחר אמיתי ופרסום איתותים כבויים."
+    return "🏝️ Retire Early V1.2\n"+("⏸ בהשהיה" if state["paused"] else "🟢 זמין")+"\n"+("סריקה מתבצעת" if state["running"] else "אין סריקה כרגע")+"\n"+state["result"]+"\nמסחר אמיתי ופרסום איתותים כבויים."
 
 def research():
     if not DB.exists(): return "אין תוצאות שמורות."
@@ -92,9 +93,11 @@ def handle(update):
         action=callback.get("data","")
     else:
         if time.time()-msg.get("date",0)>300: return
-        action=msg.get("text","").strip().lower().split(maxsplit=1)[0:1]
-        action=action[0].split("@")[0].lstrip("/") if action else ""
-        if action not in {"start","menu","status","scan","help","pause","resume","research"}: return
+        tokens=msg.get("text","").strip().lower().split(maxsplit=1)
+        action=tokens[0].split("@")[0].lstrip("/") if tokens else ""
+        # Deep links open the relevant menu; they never execute state-changing actions.
+        if action=="start" and len(tokens)==2 and tokens[1] in ("menu","status","research","skills","help","channel"): action=tokens[1]
+        if action not in {"start","menu","status","scan","help","pause","resume","research","skills","channel"}: return
     permission=role(uid)
     if not permission:
         api("sendMessage",{"chat_id":uid,"text":"הגישה זמינה לחברי הערוץ בלבד. אם אתה חבר, נסה שוב בהמשך."})
@@ -108,6 +111,8 @@ def handle(update):
         with LOCK: STATE["paused"]=action=="pause"
         result="המערכת בהשהיה; סריקה שכבר החלה תסתיים." if action=="pause" else "המערכת זמינה."
     elif action=="research": result=research()
+    elif action=="skills": result="🧰 קטלוג 74 כלי המקור\nמצב שוק, תיק השקעות, דיבידנדים, הזדמנויות, תכנון עסקאות, יומן, מחקר אסטרטגיות, כלים מתקדמים וכלי מערכת.\nכלי המקור טרם שולבו; המנוע המקומי מבצע סריקה טכנית ובדיקת עבר."
+    elif action=="channel": result="📣 פתח את הערוץ בכפתור למטה."
     elif action=="help": result="המנוע בודק מגמות, RSI, מומנטום ותנודתיות. זוהי מערכת מחקר בלבד. בשלב זה לא מופצים נתוני שוק לחברים."
     else: result="🏝️ פנסיה או פשיטת רגל\nבחר פעולה:"
     send(uid,result,owner)
@@ -119,8 +124,8 @@ def selftest():
         return {"status":{1:"creator",2:"member",3:"left"}.get(payload.get("user_id"),"kicked")}
     api=fake
     assert role(1)=="owner" and role(2)=="member" and role(3) is None
-    assert len(menu(False)["inline_keyboard"])==2
-    assert len(menu(True)["inline_keyboard"])==4
+    assert len(menu(False)["inline_keyboard"])==3
+    assert len(menu(True)["inline_keyboard"])==5
     api=original
     print("PASS: membership and owner-only menu tests")
 
@@ -131,7 +136,8 @@ def main():
     member=api("getChatMember",{"chat_id":CHANNEL,"user_id":bot["id"]})
     if member.get("status")!="administrator": raise SystemExit("Bot must be channel administrator")
     if api("getWebhookInfo",{}).get("url"): raise SystemExit("Existing webhook; no changes")
-    api("setMyCommands",{"commands":[{"command":"menu","description":"תפריט ראשי"},{"command":"status","description":"מצב המערכת"},{"command":"scan","description":"בקשת סריקה"},{"command":"help","description":"הסבר"}]})
+    api("setMyCommands",{"commands":[{"command":"menu","description":"תפריט ראשי"},{"command":"status","description":"מצב המערכת"},{"command":"scan","description":"בקשת סריקה"},{"command":"help","description":"הסבר"},{"command":"skills","description":"קטלוג כלי ניתוח"},{"command":"channel","description":"פתח את הערוץ"}]})
+    api("setChatMenuButton",{"menu_button":{"type":"commands"}})
     logging.info("READY: verified channel membership and Telegram menu")
     offset=None
     last_daily=""
