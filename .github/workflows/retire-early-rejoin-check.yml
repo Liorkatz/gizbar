@@ -1,0 +1,49 @@
+name: Retire Early membership check after rejoin
+on:
+  push:
+    branches: [stock-pi-preflight-20261127]
+    paths: ['.github/workflows/retire-early-rejoin-check.yml']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: [self-hosted, gizbar]
+    timeout-minutes: 2
+    steps:
+      - name: Check bot membership only
+        env:
+          BOT_TOKEN: ${{ secrets.RetireEarlyStocksBotSecretapi }}
+        run: |
+          python3 - <<'PY'
+          import os,sys,json,re,urllib.request,urllib.error
+          token=os.environ.get("BOT_TOKEN","")
+          if not re.fullmatch(r"[0-9]+:[A-Za-z0-9_-]+",token): sys.exit("Missing bot token")
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self,*args,**kwargs): return None
+          opener=urllib.request.build_opener(NoRedirect())
+          def api(method,payload):
+              req=urllib.request.Request("https://api.telegram.org/bot"+token+"/"+method,data=json.dumps(payload).encode(),headers={"Content-Type":"application/json"},method="POST")
+              try:
+                  with opener.open(req,timeout=15) as response: body=json.load(response)
+              except urllib.error.HTTPError as e: sys.exit(method+" HTTP "+str(e.code))
+              except Exception: sys.exit(method+" request failed")
+              if not body.get("ok"): sys.exit(method+" API failure")
+              return body["result"]
+          bot=api("getMe",{})
+          if bot.get("username","").lower()!="retireearlystocksbot": sys.exit("Wrong bot")
+          print("BOT_IDENTITY_OK",flush=True)
+          if api("getWebhookInfo",{}).get("url"): sys.exit("Webhook active; no changes")
+          ids=set()
+          for update in api("getUpdates",{"timeout":0,"limit":100}):
+              event=update.get("my_chat_member",{})
+              chat=event.get("chat",{})
+              title=" ".join(re.sub(r"[^\u05d0-\u05ea\s]"," ",chat.get("title","")).split())
+              if chat.get("type") in ("group","supergroup") and title=="פנסיה או פשיטת רגל" and event.get("new_chat_member",{}).get("user",{}).get("id")==bot["id"]:
+                  ids.add(chat["id"])
+          print("MATCHING_MEMBERSHIP_GROUPS="+str(len(ids)),flush=True)
+          if len(ids)==1:
+              status=api("getChatMember",{"chat_id":next(iter(ids)),"user_id":bot["id"]}).get("status")
+              print("BOT_MEMBERSHIP_STATUS="+str(status),flush=True)
+          else:
+              print("No unique matching membership event",flush=True)
+          PY
