@@ -1,0 +1,45 @@
+name: Retire Early channel delivery test
+on:
+  push:
+    branches: [stock-pi-preflight-20261127]
+    paths: ['.github/workflows/retire-early-channel-check.yml']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: [self-hosted, gizbar]
+    timeout-minutes: 2
+    steps:
+      - name: Verify requested public channel and send one test
+        env:
+          BOT_TOKEN: ${{ secrets.RetireEarlyStocksBotSecretapi }}
+        run: |
+          python3 - <<'PY'
+          import os,sys,json,re,urllib.request,urllib.error
+          token=os.environ.get("BOT_TOKEN","")
+          if not re.fullmatch(r"[0-9]+:[A-Za-z0-9_-]+",token): sys.exit("Missing bot token")
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self,*args,**kwargs): return None
+          opener=urllib.request.build_opener(NoRedirect())
+          def api(method,payload):
+              req=urllib.request.Request("https://api.telegram.org/bot"+token+"/"+method,data=json.dumps(payload).encode(),headers={"Content-Type":"application/json"},method="POST")
+              try:
+                  with opener.open(req,timeout=15) as response: body=json.load(response)
+              except urllib.error.HTTPError as e: sys.exit(method+" HTTP "+str(e.code))
+              except Exception: sys.exit(method+" request failed")
+              if not body.get("ok"): sys.exit(method+" API failure")
+              return body["result"]
+          bot=api("getMe",{})
+          if bot.get("username","").lower()!="retireearlystocksbot": sys.exit("Unexpected bot")
+          channel=api("getChat",{"chat_id":"@thetryewaytohappines"})
+          if channel.get("type")!="channel" or channel.get("username","").lower()!="thetryewaytohappines": sys.exit("Unexpected target")
+          title=" ".join(re.sub(r"[^\u05d0-\u05ea\s]"," ",channel.get("title","")).split())
+          if title!="פנסיה או פשיטת רגל": sys.exit("Channel title differs; no message sent")
+          print("PASS: requested channel verified",flush=True)
+          member=api("getChatMember",{"chat_id":channel["id"],"user_id":bot["id"]})
+          if member.get("status")!="administrator" or not member.get("can_post_messages"): sys.exit("No channel posting permission")
+          print("PASS: bot channel posting permission verified",flush=True)
+          sent=api("sendMessage",{"chat_id":channel["id"],"text":"🏝️ פנסיה או פשיטת רגל | Retire Early\n✅ בדיקת חיבור לערוץ הצליחה.\n📊 הודעת ניסיון בלבד. מעקב אוטומטי עדיין לא הופעל ולא בוצעה עסקה."})
+          if not sent.get("message_id") or sent.get("chat",{}).get("id")!=channel["id"]: sys.exit("Delivery not confirmed")
+          print("PASS: Telegram accepted channel test",flush=True)
+          PY
