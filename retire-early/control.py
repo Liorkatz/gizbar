@@ -5,6 +5,7 @@ from urllib.request import Request, build_opener
 from urllib.error import HTTPError
 from datetime import datetime
 import scanner
+import virtual
 
 CHANNEL = -1005976259967
 DB = Path(os.environ.get("RETIRE_DB","/data/research.sqlite3"))
@@ -40,6 +41,8 @@ def menu(owner=False):
     if owner:
         rows.append([{"text":"⏸ השהה","callback_data":"pause"},{"text":"▶️ המשך","callback_data":"resume"}])
         rows.append([{"text":"🔬 תוצאות בדיקה אישיות","callback_data":"research"}])
+        rows.append([{"text":"🏦 תיק וירטואלי","callback_data":"portfolio"},{"text":"🎯 הצעות לאישור","callback_data":"proposals"}])
+        rows.append([{"text":"📋 יומן פעולות","callback_data":"journal"}])
     return {"inline_keyboard":rows}
 
 def send(uid,text,owner=False):
@@ -48,7 +51,7 @@ def send(uid,text,owner=False):
 def get_status():
     with LOCK:
         state=dict(STATE)
-    return "🏝️ Retire Early V1.2\n"+("⏸ בהשהיה" if state["paused"] else "🟢 זמין")+"\n"+("סריקה מתבצעת" if state["running"] else "אין סריקה כרגע")+"\n"+state["result"]+"\nמסחר אמיתי ופרסום איתותים כבויים."
+    return "🏝️ Retire Early V1.3\n"+("⏸ בהשהיה" if state["paused"] else "🟢 זמין")+"\n"+("סריקה מתבצעת" if state["running"] else "אין סריקה כרגע")+"\n"+state["result"]+"\nמסחר אמיתי ופרסום איתותים כבויים."
 
 def research():
     if not DB.exists(): return "אין תוצאות שמורות."
@@ -97,15 +100,25 @@ def handle(update):
         action=tokens[0].split("@")[0].lstrip("/") if tokens else ""
         # Deep links open the relevant menu; they never execute state-changing actions.
         if action=="start" and len(tokens)==2 and tokens[1] in ("menu","status","research","skills","help","channel"): action=tokens[1]
-        if action not in {"start","menu","status","scan","help","pause","resume","research","skills","channel"}: return
+        if action not in {"start","menu","status","scan","help","pause","resume","research","skills","channel","portfolio","proposals","journal"}: return
     permission=role(uid)
     if not permission:
         api("sendMessage",{"chat_id":uid,"text":"הגישה זמינה לחברי הערוץ בלבד. אם אתה חבר, נסה שוב בהמשך."})
         return
     owner=permission=="owner"
-    if action in ("pause","resume","research") and not owner:
+    if (action in ("pause","resume","research","portfolio","proposals","journal") or action.startswith("vp:")) and not owner:
         send(uid,"פעולה זו שמורה לבעל הערוץ.",owner); return
-    if action=="status": result=get_status()
+    if action=="portfolio": result=virtual.summary()
+    elif action=="journal": result=virtual.history()
+    elif action=="proposals":
+        text,markup=virtual.pending_message()
+        api("sendMessage",{"chat_id":uid,"text":text,"reply_markup":markup})
+        return
+    elif action.startswith("vp:"):
+        parts=action.split(":")
+        if len(parts)!=3 or parts[1] not in ("a","d") or not parts[2].isdigit(): return
+        result=virtual.decide(int(parts[2]),parts[1]=="a")
+    elif action=="status": result=get_status()
     elif action=="scan": result=request_scan()
     elif action=="pause" or action=="resume":
         with LOCK: STATE["paused"]=action=="pause"
@@ -125,7 +138,7 @@ def selftest():
     api=fake
     assert role(1)=="owner" and role(2)=="member" and role(3) is None
     assert len(menu(False)["inline_keyboard"])==3
-    assert len(menu(True)["inline_keyboard"])==5
+    assert len(menu(True)["inline_keyboard"])==7
     api=original
     print("PASS: membership and owner-only menu tests")
 
@@ -139,8 +152,14 @@ def main():
     api("setMyCommands",{"commands":[{"command":"menu","description":"תפריט ראשי"},{"command":"status","description":"מצב המערכת"},{"command":"scan","description":"בקשת סריקה"},{"command":"help","description":"הסבר"},{"command":"skills","description":"קטלוג כלי ניתוח"},{"command":"channel","description":"פתח את הערוץ"}]})
     api("setChatMenuButton",{"menu_button":{"type":"commands"}})
     logging.info("READY: verified channel membership and Telegram menu")
+    def notify_owner(text,markup):
+        admins=api("getChatAdministrators",{"chat_id":CHANNEL})
+        owners=[x["user"]["id"] for x in admins if x.get("status")=="creator" and not x["user"].get("is_bot")]
+        if len(owners)!=1 or role(owners[0])!="owner": raise BotError("Owner verification failed")
+        api("sendMessage",{"chat_id":owners[0],"text":text,"reply_markup":markup})
     offset=None
     last_daily=""
+    last_virtual=0
     while True:
         try:
             now=datetime.now(scanner.NY)
@@ -148,6 +167,10 @@ def main():
             if now.hour>=1 and last_daily!=today:
                 response=request_scan()
                 if response.startswith("✅"): last_daily=today
+            if time.monotonic()-last_virtual>=120:
+                last_virtual=time.monotonic()
+                try: virtual.cycle(DB,notify_owner,STATE["paused"])
+                except Exception: logging.warning("Virtual cycle failed; no fabricated fills")
             params={"timeout":20,"limit":50,"allowed_updates":["message","callback_query"]}
             if offset is not None: params["offset"]=offset
             for update in api("getUpdates",params):
