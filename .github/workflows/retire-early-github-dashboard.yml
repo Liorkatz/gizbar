@@ -31,8 +31,16 @@ jobs:
           test -f retire-early/encrypted_dashboard.mjs
           test -d "$HOME/.local/share/retire-early"
           python3 retire-early/github_dashboard.py --selftest
-          node retire-early/encrypted_dashboard.mjs --selftest
-          node retire-early/encrypted_dashboard.mjs "$HOME/.local/share/retire-early" docs/snapshot.enc.json
+          nodebin="$(command -v node || true)"
+          runnerroot="$(dirname "$(dirname "$RUNNER_TEMP")")"
+          if [ -z "$nodebin" ]; then
+            for candidate in "$runnerroot/externals/node24/bin/node" "$runnerroot/externals/node20/bin/node" "$runnerroot/externals/node16/bin/node"; do
+              if [ -x "$candidate" ]; then nodebin="$candidate"; break; fi
+            done
+          fi
+          test -n "$nodebin"
+          "$nodebin" retire-early/encrypted_dashboard.mjs --selftest
+          "$nodebin" retire-early/encrypted_dashboard.mjs "$HOME/.local/share/retire-early" docs/snapshot.enc.json
       - name: Publish ciphertext only
         shell: bash
         env:
