@@ -30,6 +30,12 @@ def manual(db):
     return {"latest":dict(r),"items":rows(db,"SELECT rank,symbol,context FROM manual_items WHERE run_id=? ORDER BY rank LIMIT 5",(r["id"],))} if r else {"latest":None,"items":[]}
 def cycles(db):
     return rows(db,"SELECT ts,day,state,coverage,candidates FROM cycles ORDER BY ts DESC LIMIT 20") if exists(db,"cycles") else []
+def automatic(db):
+    if not exists(db,"signals") or not exists(db,"cycles"):return {"session":None,"items":[],"cycle":None}
+    day=db.execute("SELECT MAX(day) FROM cycles WHERE state='complete'").fetchone()[0]
+    if not day:return {"session":None,"items":[],"cycle":None}
+    cyc=db.execute("SELECT ts,day,state,coverage,candidates FROM cycles WHERE day=? AND state='complete' ORDER BY ts DESC LIMIT 1",(day,)).fetchone()
+    return {"session":day,"cycle":dict(cyc),"items":rows(db,"SELECT symbol,created,reason FROM signals WHERE day=? ORDER BY created DESC,symbol LIMIT 5",(day,))}
 def portfolio(db):
     if not exists(db,"proposals") or not exists(db,"positions"):return {"summary":None,"positions":[]}
     r=db.execute("SELECT COUNT(*) n,COALESCE(SUM(pnl),0) pnl,COALESCE(SUM(pnl>0),0) wins,COALESCE(SUM(pnl<0),0) losses FROM proposals WHERE state='filled' AND side='sell'").fetchone()
@@ -47,7 +53,7 @@ def snapshot(data):
         free=json.loads((data/"free-runtime-v33.json").read_text())
         if free.get("schema")!=1:free=None
     except (OSError,ValueError,AttributeError):free=None
-    report={"free_runtime":free,"upstream_runtime":upstream,"advanced":advanced,"schema":1,"created":time.time(),"daily":read(data/"research.sqlite3",daily,{"session":None,"items":[]}),"manual":read(data/"alerts-v19.sqlite3",manual,{"latest":None,"items":[]}),"cycles":read(data/"alerts-v19.sqlite3",cycles,[]),"portfolio":read(data/"virtual.sqlite3",portfolio,{"summary":None,"positions":[]})}
+    report={"free_runtime":free,"upstream_runtime":upstream,"advanced":advanced,"schema":1,"created":time.time(),"daily":read(data/"research.sqlite3",daily,{"session":None,"items":[]}),"manual":read(data/"alerts-v19.sqlite3",manual,{"latest":None,"items":[]}),"cycles":read(data/"alerts-v19.sqlite3",cycles,[]),"automatic":read(data/"alerts-v19.sqlite3",automatic,{"session":None,"items":[],"cycle":None}),"portfolio":read(data/"virtual.sqlite3",portfolio,{"summary":None,"positions":[]})}
     report["evidence_join"]=join(report,report["created"])
     return report
 def build(data,template,out):
