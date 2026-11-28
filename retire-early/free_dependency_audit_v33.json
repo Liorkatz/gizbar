@@ -1,0 +1,1077 @@
+{
+  "source_commit": "58108806bb46b39cc6ea1995d975bc97681eaa2f",
+  "scope": "Upstream declared dependencies; no pricing or execution inference; provider required does not prove paid; local input does not prove availability",
+  "counts": {
+    "local_exploratory": 1,
+    "upstream_runtime_adapter": 8,
+    "local_partial_atr": 1,
+    "provider_required": 16,
+    "free_or_optional_provider_review": 28,
+    "input_required": 6,
+    "public_manual_link": 1,
+    "adapter_pending_deployment": 3,
+    "local_partial": 2,
+    "research_runtime_required": 2,
+    "upstream_math_adapter_partial": 1,
+    "local_paper_only": 1,
+    "upstream_code_integrated": 1,
+    "upstream_adapter_partial": 1,
+    "local_partial_sec_annual": 1,
+    "local_period_report": 1
+  },
+  "skills": [
+    {
+      "id": "backtest-expert",
+      "state": "local_exploratory",
+      "group": "local_exploratory",
+      "dependencies": [
+        {
+          "id": "user_input",
+          "type": "local_file",
+          "requirement": "required"
+        }
+      ]
+    },
+    {
+      "id": "breadth-chart-analyst",
+      "state": "upstream_runtime_adapter",
+      "group": "upstream_runtime_adapter",
+      "dependencies": [
+        {
+          "id": "chart_image",
+          "type": "image",
+          "requirement": "required"
+        }
+      ]
+    },
+    {
+      "id": "breakout-trade-planner",
+      "state": "local_partial_atr",
+      "group": "local_partial_atr",
+      "dependencies": [
+        {
+          "id": "local_calculation",
+          "type": "calculation",
+          "requirement": "not_required"
+        }
+      ]
+    },
+    {
+      "id": "canslim-screener",
+      "state": "not_integrated",
+      "group": "provider_required",
+      "dependencies": [
+        {
+          "id": "fmp",
+          "type": "market_data",
+          "requirement": "required"
+        }
+      ]
+    },
+    {
+      "id": "contrarian-setup-gate",
+      "state": "not_integrated",
+      "group": "free_or_optional_provider_review",
+      "dependencies": [
+        {
+          "id": "local_calculation",
+          "type": "calculation",
+          "requirement": "not_required"
+        }
+      ]
+    },
+    {
+      "id": "cot-contrarian-detector",
+      "state": "not_integrated",
+      "group": "provider_required",
+      "dependencies": [
+        {
+          "id": "fmp",
+          "type": "market_data",
+          "requirement": "required"
+        }
+      ]
+    },
+    {
+      "id": "crypto-regime-analyzer",
+      "state": "not_integrated",
+      "group": "input_required",
+      "dependencies": [
+        {
+          "id": "coingecko",
+          "type": "market_data",
+          "requirement": "required"
+        },
+        {
+          "id": "binance_funding",
+          "type": "market_data",
+          "requirement": "recommended"
+        },
+        {
+          "id": "prices_json",
+          "type": "local_file",
+          "requirement": "optional"
+        }
+      ]
+    },
+    {
+      "id": "data-quality-checker",
+      "state": "upstream_runtime_adapter",
+      "group": "upstream_runtime_adapter",
+      "dependencies": [
+        {
+          "id": "local_calculation",
+          "type": "calculation",
+          "requirement": "not_required"
+        }
+      ]
+    },
+    {
+      "id": "dividend-growth-pullback-screener",
+      "state": "not_integrated",
+      "group": "provider_required",
+      "dependencies": [
+        {
+          "id": "fmp",
+          "type": "market_data",
+          "requirement": "required"
+        },
+        {
+          "id": "finviz",
+          "type": "screener",
+          "requirement": "recommended"
+        }
+      ]
+    },
+    {
+      "id": "downtrend-duration-analyzer",
+      "state": "not_integrated",
+      "group": "provider_required",
+      "dependencies": [
+        {
+          "id": "fmp",
+          "type": "market_data",
+          "requirement": "required"
+        }
+      ]
+    },
+    {
+      "id": "drawdown-circuit-breaker",
+      "state": "not_integrated",
+      "group": "free_or_optional_provider_review",
+      "dependencies": [
+        {
+          "id": "local_calculation",
+          "type": "calculation",
+          "requirement": "not_required"
+        }
+      ]
+    },
+    {
+      "id": "dual-axis-skill-reviewer",
+      "state": "not_integrated",
+      "group": "free_or_optional_provider_review",
+      "dependencies": [
+        {
+          "id": "local_calculation",
+          "type": "calculation",
+          "requirement": "not_required"
+        }
+      ]
+    },
+    {
+      "id": "earnings-calendar",
+      "state": "not_integrated",
+      "group": "provider_required",
+      "dependencies": [
+        {
+          "id": "fmp",
+          "type": "market_data",
+          "requirement": "required"
+        }
+      ]
+    },
+    {
+      "id": "earnings-trade-analyzer",
+      "state": "not_integrated",
+      "group": "provider_required",
+      "dependencies": [
+        {
+          "id": "fmp",
+          "type": "market_data",
+          "requirement": "required"
+        }
+      ]
+    },
+    {
+      "id": "economic-calendar-fetcher",
+      "state": "not_integrated",
+      "group": "provider_required",
+      "dependencies": [
+        {
+          "id": "fmp",
+          "type": "market_data",
+          "requirement": "required"
+        }
+      ]
+    },
+    {
+      "id": "edge-candidate-agent",
+      "state": "not_integrated",
+      "group": "free_or_optional_provider_review",
+      "dependencies": [
+        {
+          "id": "fmp",
+          "type": "market_data",
+          "requirement": "optional"
+        }
+      ]
+    },
+    {
+      "id": "edge-concept-synthesizer",
+      "state": "not_integrated",
+      "group": "free_or_optional_provider_review",
+      "dependencies": [
+        {
+          "id": "local_calculation",
+          "type": "calculation",
+          "requirement": "not_required"
+        }
+      ]
+    },
+    {
+      "id": "edge-hint-extractor",
+      "state": "not_integrated",
+      "group": "free_or_optional_provider_review",
+      "dependencies": [
+        {
+          "id": "local_calculation",
+          "type": "calculation",
+          "requirement": "not_required"
+        }
+      ]
+    },
+    {
+      "id": "edge-pipeline-orchestrator",
+      "state": "not_integrated",
+      "group": "free_or_optional_provider_review",
+      "dependencies": [
+        {
+          "id": "local_calculation",
+          "type": "calculation",
+          "requirement": "not_required"
+        }
+      ]
+    },
+    {
+      "id": "edge-signal-aggregator",
+      "state": "not_integrated",
+      "group": "free_or_optional_provider_review",
+      "dependencies": [
+        {
+          "id": "local_calculation",
+          "type": "calculation",
+          "requirement": "not_required"
+        }
+      ]
+    },
+    {
+      "id": "edge-strategy-designer",
+      "state": "not_integrated",
+      "group": "free_or_optional_provider_review",
+      "dependencies": [
+        {
+          "id": "local_calculation",
+          "type": "calculation",
+          "requirement": "not_required"
+        }
+      ]
+    },
+    {
+      "id": "edge-strategy-reviewer",
+      "state": "not_integrated",
+      "group": "free_or_optional_provider_review",
+      "dependencies": [
+        {
+          "id": "local_calculation",
+          "type": "calculation",
+          "requirement": "not_required"
+        }
+      ]
+    },
+    {
+      "id": "exposure-coach",
+      "state": "upstream_runtime_adapter",
+      "group": "upstream_runtime_adapter",
+      "dependencies": [
+        {
+          "id": "local_calculation",
+          "type": "calculation",
+          "requirement": "not_required"
+        }
+      ]
+    },
+    {
+      "id": "finviz-screener",
+      "state": "public_manual_link",
+      "group": "public_manual_link",
+      "dependencies": [
+        {
+          "id": "finviz",
+          "type": "screener",
+          "requirement": "optional"
+        }
+      ]
+    },
+    {
+      "id": "ftd-detector",
+      "state": "not_integrated",
+      "group": "provider_required",
+      "dependencies": [
+        {
+          "id": "fmp",
+          "type": "market_data",
+          "requirement": "required"
+        }
+      ]
+    },
+    {
+      "id": "futures-position-sizer",
+      "state": "not_integrated",
+      "group": "free_or_optional_provider_review",
+      "dependencies": [
+        {
+          "id": "local_calculation",
+          "type": "calculation",
+          "requirement": "not_required"
+        }
+      ]
+    },
+    {
+      "id": "fxmacrodata-calendar",
+      "state": "adapter_pending_deployment",
+      "group": "adapter_pending_deployment",
+      "dependencies": [
+        {
+          "id": "fxmacrodata",
+          "type": "market_data",
+          "requirement": "optional"
+        }
+      ]
+    },
+    {
+      "id": "ibd-distribution-day-monitor",
+      "state": "not_integrated",
+      "group": "provider_required",
+      "dependencies": [
+        {
+          "id": "fmp",
+          "type": "market_data",
+          "requirement": "required"
+        }
+      ]
+    },
+    {
+      "id": "institutional-flow-tracker",
+      "state": "not_integrated",
+      "group": "provider_required",
+      "dependencies": [
+        {
+          "id": "fmp",
+          "type": "market_data",
+          "requirement": "required"
+        }
+      ]
+    },
+    {
+      "id": "kanchi-dividend-review-monitor",
+      "state": "not_integrated",
+      "group": "free_or_optional_provider_review",
+      "dependencies": [
+        {
+          "id": "fmp",
+          "type": "market_data",
+          "requirement": "recommended"
+        }
+      ]
+    },
+    {
+      "id": "kanchi-dividend-sop",
+      "state": "not_integrated",
+      "group": "free_or_optional_provider_review",
+      "dependencies": [
+        {
+          "id": "fmp",
+          "type": "market_data",
+          "requirement": "recommended"
+        }
+      ]
+    },
+    {
+      "id": "kanchi-dividend-us-tax-accounting",
+      "state": "not_integrated",
+      "group": "free_or_optional_provider_review",
+      "dependencies": [
+        {
+          "id": "local_calculation",
+          "type": "calculation",
+          "requirement": "not_required"
+        }
+      ]
+    },
+    {
+      "id": "macro-regime-detector",
+      "state": "not_integrated",
+      "group": "free_or_optional_provider_review",
+      "dependencies": [
+        {
+          "id": "yfinance",
+          "type": "market_data",
+          "requirement": "required"
+        },
+        {
+          "id": "fmp",
+          "type": "market_data",
+          "requirement": "optional"
+        }
+      ]
+    },
+    {
+      "id": "manifoldbt-backtester",
+      "state": "not_integrated",
+      "group": "input_required",
+      "dependencies": [
+        {
+          "id": "manifoldbt",
+          "type": "calculation",
+          "requirement": "required"
+        },
+        {
+          "id": "ohlcv_file",
+          "type": "local_file",
+          "requirement": "required"
+        }
+      ]
+    },
+    {
+      "id": "market-breadth-analyzer",
+      "state": "upstream_runtime_adapter",
+      "group": "upstream_runtime_adapter",
+      "dependencies": [
+        {
+          "id": "public_csv",
+          "type": "web",
+          "requirement": "required"
+        }
+      ]
+    },
+    {
+      "id": "market-environment-analysis",
+      "state": "local_partial",
+      "group": "local_partial",
+      "dependencies": [
+        {
+          "id": "websearch",
+          "type": "web",
+          "requirement": "required"
+        },
+        {
+          "id": "chart_image",
+          "type": "image",
+          "requirement": "optional"
+        }
+      ]
+    },
+    {
+      "id": "market-news-analyst",
+      "state": "not_integrated",
+      "group": "research_runtime_required",
+      "dependencies": [
+        {
+          "id": "websearch",
+          "type": "web",
+          "requirement": "required"
+        }
+      ]
+    },
+    {
+      "id": "market-top-detector",
+      "state": "not_integrated",
+      "group": "provider_required",
+      "dependencies": [
+        {
+          "id": "fmp",
+          "type": "market_data",
+          "requirement": "required"
+        },
+        {
+          "id": "public_csv",
+          "type": "web",
+          "requirement": "optional"
+        }
+      ]
+    },
+    {
+      "id": "mt5-robot-tester",
+      "state": "not_integrated",
+      "group": "input_required",
+      "dependencies": [
+        {
+          "id": "mt5_local_files",
+          "type": "local_file",
+          "requirement": "required"
+        },
+        {
+          "id": "local_calculation",
+          "type": "calculation",
+          "requirement": "not_required"
+        }
+      ]
+    },
+    {
+      "id": "news-reaction-failure-analyzer",
+      "state": "upstream_math_adapter_partial",
+      "group": "upstream_math_adapter_partial",
+      "dependencies": [
+        {
+          "id": "fmp",
+          "type": "market_data",
+          "requirement": "required"
+        },
+        {
+          "id": "websearch",
+          "type": "web",
+          "requirement": "required"
+        }
+      ]
+    },
+    {
+      "id": "options-strategy-advisor",
+      "state": "not_integrated",
+      "group": "free_or_optional_provider_review",
+      "dependencies": [
+        {
+          "id": "fmp",
+          "type": "market_data",
+          "requirement": "optional"
+        }
+      ]
+    },
+    {
+      "id": "pair-trade-screener",
+      "state": "not_integrated",
+      "group": "provider_required",
+      "dependencies": [
+        {
+          "id": "fmp",
+          "type": "market_data",
+          "requirement": "required"
+        }
+      ]
+    },
+    {
+      "id": "parabolic-short-trade-planner",
+      "state": "not_integrated",
+      "group": "provider_required",
+      "dependencies": [
+        {
+          "id": "fmp",
+          "type": "market_data",
+          "requirement": "required"
+        },
+        {
+          "id": "alpaca",
+          "type": "broker",
+          "requirement": "optional"
+        }
+      ]
+    },
+    {
+      "id": "pead-screener",
+      "state": "not_integrated",
+      "group": "provider_required",
+      "dependencies": [
+        {
+          "id": "fmp",
+          "type": "market_data",
+          "requirement": "required"
+        }
+      ]
+    },
+    {
+      "id": "portfolio-manager",
+      "state": "local_paper_only",
+      "group": "local_paper_only",
+      "dependencies": [
+        {
+          "id": "alpaca",
+          "type": "broker",
+          "requirement": "optional"
+        }
+      ]
+    },
+    {
+      "id": "position-sizer",
+      "state": "upstream_code_integrated",
+      "group": "upstream_code_integrated",
+      "dependencies": [
+        {
+          "id": "local_calculation",
+          "type": "calculation",
+          "requirement": "not_required"
+        }
+      ]
+    },
+    {
+      "id": "pre-trade-discipline-gate",
+      "state": "not_integrated",
+      "group": "free_or_optional_provider_review",
+      "dependencies": [
+        {
+          "id": "local_calculation",
+          "type": "calculation",
+          "requirement": "not_required"
+        }
+      ]
+    },
+    {
+      "id": "residual-edge-analyzer",
+      "state": "not_integrated",
+      "group": "free_or_optional_provider_review",
+      "dependencies": [
+        {
+          "id": "local_calculation",
+          "type": "calculation",
+          "requirement": "not_required"
+        }
+      ]
+    },
+    {
+      "id": "scenario-analyzer",
+      "state": "not_integrated",
+      "group": "research_runtime_required",
+      "dependencies": [
+        {
+          "id": "websearch",
+          "type": "web",
+          "requirement": "required"
+        }
+      ]
+    },
+    {
+      "id": "sector-analyst",
+      "state": "upstream_runtime_adapter",
+      "group": "upstream_runtime_adapter",
+      "dependencies": [
+        {
+          "id": "chart_image",
+          "type": "image",
+          "requirement": "required"
+        }
+      ]
+    },
+    {
+      "id": "signal-postmortem",
+      "state": "not_integrated",
+      "group": "free_or_optional_provider_review",
+      "dependencies": [
+        {
+          "id": "local_calculation",
+          "type": "calculation",
+          "requirement": "not_required"
+        },
+        {
+          "id": "fmp",
+          "type": "market_data",
+          "requirement": "optional"
+        }
+      ]
+    },
+    {
+      "id": "skill-designer",
+      "state": "not_integrated",
+      "group": "free_or_optional_provider_review",
+      "dependencies": [
+        {
+          "id": "local_calculation",
+          "type": "calculation",
+          "requirement": "not_required"
+        }
+      ]
+    },
+    {
+      "id": "skill-idea-miner",
+      "state": "not_integrated",
+      "group": "free_or_optional_provider_review",
+      "dependencies": [
+        {
+          "id": "local_calculation",
+          "type": "calculation",
+          "requirement": "not_required"
+        }
+      ]
+    },
+    {
+      "id": "skill-integration-tester",
+      "state": "upstream_runtime_adapter",
+      "group": "upstream_runtime_adapter",
+      "dependencies": [
+        {
+          "id": "local_calculation",
+          "type": "calculation",
+          "requirement": "not_required"
+        }
+      ]
+    },
+    {
+      "id": "stanley-druckenmiller-investment",
+      "state": "not_integrated",
+      "group": "free_or_optional_provider_review",
+      "dependencies": [
+        {
+          "id": "local_calculation",
+          "type": "calculation",
+          "requirement": "not_required"
+        }
+      ]
+    },
+    {
+      "id": "stockbee-20pct-study",
+      "state": "adapter_pending_deployment",
+      "group": "adapter_pending_deployment",
+      "dependencies": [
+        {
+          "id": "fmp",
+          "type": "market_data",
+          "requirement": "required"
+        },
+        {
+          "id": "prices_json",
+          "type": "local_file",
+          "requirement": "optional"
+        },
+        {
+          "id": "news_events_json",
+          "type": "local_file",
+          "requirement": "optional"
+        },
+        {
+          "id": "websearch",
+          "type": "web",
+          "requirement": "optional"
+        },
+        {
+          "id": "local_calculation",
+          "type": "calculation",
+          "requirement": "not_required"
+        }
+      ]
+    },
+    {
+      "id": "stockbee-episodic-pivot-analyzer",
+      "state": "not_integrated",
+      "group": "input_required",
+      "dependencies": [
+        {
+          "id": "catalyst_events_json",
+          "type": "local_file",
+          "requirement": "required"
+        },
+        {
+          "id": "fmp",
+          "type": "market_data",
+          "requirement": "optional"
+        },
+        {
+          "id": "local_calculation",
+          "type": "calculation",
+          "requirement": "not_required"
+        }
+      ]
+    },
+    {
+      "id": "stockbee-exhaustion-hammer-screener",
+      "state": "adapter_pending_deployment",
+      "group": "adapter_pending_deployment",
+      "dependencies": [
+        {
+          "id": "fmp",
+          "type": "market_data",
+          "requirement": "required"
+        },
+        {
+          "id": "prices_json",
+          "type": "local_file",
+          "requirement": "optional"
+        },
+        {
+          "id": "profiles_json",
+          "type": "local_file",
+          "requirement": "optional"
+        },
+        {
+          "id": "local_calculation",
+          "type": "calculation",
+          "requirement": "not_required"
+        }
+      ]
+    },
+    {
+      "id": "stockbee-momentum-burst-screener",
+      "state": "upstream_adapter_partial",
+      "group": "upstream_adapter_partial",
+      "dependencies": [
+        {
+          "id": "fmp",
+          "type": "market_data",
+          "requirement": "required"
+        },
+        {
+          "id": "prices_json",
+          "type": "local_file",
+          "requirement": "optional"
+        },
+        {
+          "id": "local_calculation",
+          "type": "calculation",
+          "requirement": "not_required"
+        }
+      ]
+    },
+    {
+      "id": "stockbee-setup-fluency-trainer",
+      "state": "not_integrated",
+      "group": "input_required",
+      "dependencies": [
+        {
+          "id": "prices_json",
+          "type": "local_file",
+          "requirement": "optional"
+        },
+        {
+          "id": "fmp",
+          "type": "market_data",
+          "requirement": "optional"
+        },
+        {
+          "id": "local_calculation",
+          "type": "calculation",
+          "requirement": "not_required"
+        }
+      ]
+    },
+    {
+      "id": "strategy-pivot-designer",
+      "state": "not_integrated",
+      "group": "free_or_optional_provider_review",
+      "dependencies": [
+        {
+          "id": "local_calculation",
+          "type": "calculation",
+          "requirement": "not_required"
+        }
+      ]
+    },
+    {
+      "id": "technical-analyst",
+      "state": "local_partial",
+      "group": "local_partial",
+      "dependencies": [
+        {
+          "id": "chart_image",
+          "type": "image",
+          "requirement": "required"
+        },
+        {
+          "id": "fmp",
+          "type": "market_data",
+          "requirement": "optional"
+        }
+      ]
+    },
+    {
+      "id": "theme-detector",
+      "state": "not_integrated",
+      "group": "free_or_optional_provider_review",
+      "dependencies": [
+        {
+          "id": "fmp",
+          "type": "market_data",
+          "requirement": "optional"
+        },
+        {
+          "id": "finviz",
+          "type": "screener",
+          "requirement": "recommended"
+        }
+      ]
+    },
+    {
+      "id": "trade-hypothesis-ideator",
+      "state": "not_integrated",
+      "group": "free_or_optional_provider_review",
+      "dependencies": [
+        {
+          "id": "local_calculation",
+          "type": "calculation",
+          "requirement": "not_required"
+        }
+      ]
+    },
+    {
+      "id": "trade-performance-coach",
+      "state": "not_integrated",
+      "group": "free_or_optional_provider_review",
+      "dependencies": [
+        {
+          "id": "local_calculation",
+          "type": "calculation",
+          "requirement": "not_required"
+        }
+      ]
+    },
+    {
+      "id": "trader-memory-core",
+      "state": "not_integrated",
+      "group": "free_or_optional_provider_review",
+      "dependencies": [
+        {
+          "id": "fmp",
+          "type": "market_data",
+          "requirement": "optional"
+        }
+      ]
+    },
+    {
+      "id": "trading-skills-navigator",
+      "state": "upstream_runtime_adapter",
+      "group": "upstream_runtime_adapter",
+      "dependencies": [
+        {
+          "id": "local_calculation",
+          "type": "calculation",
+          "requirement": "not_required"
+        }
+      ]
+    },
+    {
+      "id": "uptrend-analyzer",
+      "state": "upstream_runtime_adapter",
+      "group": "upstream_runtime_adapter",
+      "dependencies": [
+        {
+          "id": "public_csv",
+          "type": "web",
+          "requirement": "required"
+        }
+      ]
+    },
+    {
+      "id": "us-market-bubble-detector",
+      "state": "not_integrated",
+      "group": "input_required",
+      "dependencies": [
+        {
+          "id": "user_input",
+          "type": "local_file",
+          "requirement": "required"
+        }
+      ]
+    },
+    {
+      "id": "us-stock-analysis",
+      "state": "local_partial_sec_annual",
+      "group": "local_partial_sec_annual",
+      "dependencies": [
+        {
+          "id": "user_input",
+          "type": "local_file",
+          "requirement": "required"
+        },
+        {
+          "id": "websearch",
+          "type": "web",
+          "requirement": "required"
+        }
+      ]
+    },
+    {
+      "id": "us-undervalued-growth-screener",
+      "state": "not_integrated",
+      "group": "free_or_optional_provider_review",
+      "dependencies": [
+        {
+          "id": "fmp",
+          "type": "market_data",
+          "requirement": "recommended"
+        },
+        {
+          "id": "alternate_market_data",
+          "type": "market_data",
+          "requirement": "optional"
+        },
+        {
+          "id": "sec_edgar",
+          "type": "web",
+          "requirement": "required"
+        },
+        {
+          "id": "company_ir",
+          "type": "web",
+          "requirement": "required"
+        },
+        {
+          "id": "official_macro",
+          "type": "web",
+          "requirement": "required"
+        },
+        {
+          "id": "local_calculation",
+          "type": "calculation",
+          "requirement": "not_required"
+        }
+      ]
+    },
+    {
+      "id": "value-dividend-screener",
+      "state": "not_integrated",
+      "group": "provider_required",
+      "dependencies": [
+        {
+          "id": "fmp",
+          "type": "market_data",
+          "requirement": "required"
+        },
+        {
+          "id": "finviz",
+          "type": "screener",
+          "requirement": "recommended"
+        }
+      ]
+    },
+    {
+      "id": "vcp-screener",
+      "state": "not_integrated",
+      "group": "provider_required",
+      "dependencies": [
+        {
+          "id": "fmp",
+          "type": "market_data",
+          "requirement": "required"
+        }
+      ]
+    },
+    {
+      "id": "weekly-performance-digest",
+      "state": "local_period_report",
+      "group": "local_period_report",
+      "dependencies": [
+        {
+          "id": "local_calculation",
+          "type": "calculation",
+          "requirement": "not_required"
+        }
+      ]
+    }
+  ]
+}
