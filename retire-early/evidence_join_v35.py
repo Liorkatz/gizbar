@@ -82,6 +82,35 @@ def join(d,now):
                     "news_reaction":{"session":news[0]["session"],"excess1":news[0]["excess1"]} if news else None})
     return {"schema":1,"created":now,"market_context":context,"items":out,"manual_coverage_verified":bool(current_manual),"note":"Existing screens joined by ticker, time and session. No buy signal, probability, sentiment or order. Breadth and uptrend overlap."}
 
+def group_summary(report,now):
+    """Research-only text for a Telegram group; caller must verify destination and membership.
+    No key, portfolio, position quantities, private identifiers, or raw news headlines.
+    """
+    j=mapping(report.get("evidence_join"))
+    if j.get("schema")!=1 or not age(now,j.get("created"),7200):
+        return "דוח משולב אינו עדכני. אין מועמדות מאומתות."
+    labels={"screen_not_current_or_rank_only":"סינון לא עדכני או דירוג בלבד",
+        "automatic_alert_coverage_unverified":"כיסוי התראה לא אומת",
+        "market_context_missing":"חסר הקשר שוק",
+        "same_session_plan_unavailable":"חסר תרחיש לאותו יום",
+        "fundamentals_incomplete":"דוחות כספיים חלקיים",
+        "news_direction_unverified":"השפעת חדשות לא אומתה"}
+    lines=["מחקר משולב — מסחר מדומה בלבד"]
+    for row in records(j.get("market_context")):
+        if isinstance(row,dict) and row.get("engine") in ("breadth","uptrend"):
+            lines.append(row["engine"]+": "+(str(round(row["score"],1))+"/100" if row.get("state")=="available" and number(row.get("score")) else "לא זמין"))
+    items=records(j.get("items"))
+    if not items:lines.append("אין מועמדות במחקר השמור.")
+    for row in items[:5]:
+        if not isinstance(row,dict):continue
+        symbol=row.get("symbol")
+        if not isinstance(symbol,str) or not 1<=len(symbol)<=10 or any(c not in "ABCDEFGHIJKLMNOPQRSTUVWXYZ.-" for c in symbol):continue
+        lines.append(symbol+" — מחקר בלבד")
+        blockers=[labels[b] for b in records(row.get("blockers")) if isinstance(b,str) and b in labels]
+        if blockers:lines.append("חסר: "+"; ".join(blockers))
+    lines.append("מחירי תרחיש ונתונים מפורטים בדוח המוצפן באתר. אין פקודות מסחר.")
+    return "\n".join(lines)
+
 def selftest():
     now=datetime(2026,11,28,18,tzinfo=NY).timestamp();session="2026-11-27"
     d={"manual":{"latest":{"status":"complete","mode":"completed","created":now-60,"session":session,"coverage":80,"universe":100},"items":[{"symbol":"TEST","context":"news checked"}]},"daily":{"session":session,"items":[{"symbol":"OTHER","score":99}]},"advanced":{"created":now-60,"market_state":"completed_session","session":session,"plans":{"TEST":{"state":"hypothetical","session":session,"entry":100,"stop":97,"target":106,"risk_usd":5}}},"upstream_runtime":{"created":now-60,"breadth":{"state":"observed","date":session,"score":70},"uptrend":{"state":"observed","date":session,"score":60}}}
@@ -93,6 +122,9 @@ def selftest():
     d["manual"]["latest"]["coverage"]=79;assert not join(d,now)["manual_coverage_verified"]
     assert not valid_plan({"state":"hypothetical","session":session,"entry":100,"stop":90,"target":120,"risk_usd":5},session)
     assert join({},now)["items"]==[]
+    assert "TEST" in group_summary({"evidence_join":x},now)
+    assert "TEST" not in group_summary({"evidence_join":x},now+7201)
+    assert "לא אומתה" in group_summary({"evidence_join":x},now)
     y=join({"automatic":{"session":session,"cycle":{"day":session,"state":"complete","ts":now-5},"items":[{"symbol":"AUTO","created":now-5}]}},now)["items"][0]
     assert y["screen"]=="automatic_alert" and not y["screen_fresh"] and "automatic_alert_coverage_unverified" in y["blockers"] and y["plan"] is None
     print("PASS: evidence join rejects stale, incomplete, mismatched-session and excessive-risk inputs")
