@@ -34,7 +34,11 @@ def portfolio(db):
     r=db.execute("SELECT COUNT(*) n,COALESCE(SUM(pnl),0) pnl,COALESCE(SUM(pnl>0),0) wins,COALESCE(SUM(pnl<0),0) losses FROM proposals WHERE state='filled' AND side='sell'").fetchone()
     return {"summary":dict(r),"positions":rows(db,"SELECT symbol,entry_day,qty,price FROM positions WHERE closed=0 ORDER BY id LIMIT 100")}
 def snapshot(data):
-    return {"schema":1,"created":time.time(),"daily":read(data/"research.sqlite3",daily,{"session":None,"items":[]}),"manual":read(data/"alerts-v19.sqlite3",manual,{"latest":None,"items":[]}),"cycles":read(data/"alerts-v19.sqlite3",cycles,[]),"portfolio":read(data/"virtual.sqlite3",portfolio,{"summary":None,"positions":[]})}
+    try:
+        advanced=json.loads((data/"advanced-v31.json").read_text())
+        if advanced.get("schema")!=1:advanced=None
+    except (OSError,ValueError,AttributeError):advanced=None
+    return {"advanced":advanced,"schema":1,"created":time.time(),"daily":read(data/"research.sqlite3",daily,{"session":None,"items":[]}),"manual":read(data/"alerts-v19.sqlite3",manual,{"latest":None,"items":[]}),"cycles":read(data/"alerts-v19.sqlite3",cycles,[]),"portfolio":read(data/"virtual.sqlite3",portfolio,{"summary":None,"positions":[]})}
 def build(data,template,out):
     out.mkdir(parents=True,exist_ok=True)
     d=snapshot(data)
