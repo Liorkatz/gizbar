@@ -53,7 +53,7 @@ def join(d,now):
     for s,x in items.items():
         plan=mapping(mapping(a.get("plans")).get(s));f=mapping(mapping(a.get("fundamentals")).get(s))
         # A daily ATR plan can be shown only with a completed-session screen of the same date.
-        same_session=x["screen_session"]==a.get("session") and latest.get("mode")=="completed"
+        same_session=x["screen"]=="manual" and x["screen_fresh"] and x["screen_session"]==a.get("session") and latest.get("mode")=="completed"
         plan_ok=a_fresh and same_session and valid_plan(plan,a.get("session"))
         filing=f.get("state")=="annual_filing" and f.get("stale") is False and age(now,a.get("created"),7200)
         metrics=[f.get(k) for k in ("revenue_growth","net_margin","free_cash_flow")]
