@@ -44,6 +44,15 @@ def join(d,now):
         if not isinstance(row,dict):continue
         s=row.get("symbol")
         if isinstance(s,str) and s not in ("SPY","QQQ") and s:items[s]={"symbol":s,"screen":"manual","screen_session":latest.get("session"),"screen_fresh":bool(current_manual),"news_context":row.get("context")}
+    automatic=mapping(d.get("automatic"));cycle=mapping(automatic.get("cycle"))
+    for row in records(automatic.get("items"))[:5]:
+        if not isinstance(row,dict):continue
+        s=row.get("symbol")
+        if not isinstance(s,str) or not s or s in ("SPY","QQQ") or s in items:continue
+        # Original cycle stores counts but not denominator or per-symbol evidence.
+        # Never reinterpret a historical alert as a fully verified candidate.
+        recent=age(now,row.get("created"),7200) and age(now,cycle.get("ts"),7200) and market_day(now,automatic.get("session"),0) and cycle.get("day")==automatic.get("session") and cycle.get("state")=="complete"
+        items[s]={"symbol":s,"screen":"automatic_alert","screen_session":automatic.get("session"),"screen_fresh":False,"alert_recent":bool(recent),"news_context":row.get("reason")}
     for row in records(daily.get("items"))[:5]:
         if not isinstance(row,dict):continue
         s=row.get("symbol")
@@ -61,7 +70,8 @@ def join(d,now):
         news=[e for e in records(a.get("news_reactions")) if isinstance(e,dict) and e.get("symbol")==s and e.get("state")=="observed" and market_day(now,e.get("session")) and number(e.get("excess1"))] if a_fresh else []
         news.sort(key=lambda e:e["session"],reverse=True)
         blockers=[]
-        if not x["screen_fresh"]:blockers.append("screen_not_current_or_rank_only")
+        if x["screen"]=="automatic_alert":blockers.append("automatic_alert_coverage_unverified")
+        elif not x["screen_fresh"]:blockers.append("screen_not_current_or_rank_only")
         if not context_ok:blockers.append("market_context_missing")
         if not plan_ok:blockers.append("same_session_plan_unavailable")
         if fundamental!="annual_facts":blockers.append("fundamentals_incomplete")
@@ -83,5 +93,7 @@ def selftest():
     d["manual"]["latest"]["coverage"]=79;assert not join(d,now)["manual_coverage_verified"]
     assert not valid_plan({"state":"hypothetical","session":session,"entry":100,"stop":90,"target":120,"risk_usd":5},session)
     assert join({},now)["items"]==[]
+    y=join({"automatic":{"session":session,"cycle":{"day":session,"state":"complete","ts":now-5},"items":[{"symbol":"AUTO","created":now-5}]}},now)["items"][0]
+    assert y["screen"]=="automatic_alert" and not y["screen_fresh"] and "automatic_alert_coverage_unverified" in y["blockers"] and y["plan"] is None
     print("PASS: evidence join rejects stale, incomplete, mismatched-session and excessive-risk inputs")
 if __name__=="__main__":selftest()
