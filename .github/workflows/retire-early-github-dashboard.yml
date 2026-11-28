@@ -32,7 +32,7 @@ jobs:
           test "$(docker inspect -f '{{index .Config.Labels "org.retireearly.service"}}' retire-early-research)" = research
           timeout 180 python3 retire-early/advanced_v31.py --data "$HOME/.local/share/retire-early" --credentials "$HOME/.config/retire-early/credentials.json" || echo "::warning::Advanced data refresh failed; existing snapshot is timestamped"
           python3 -m py_compile retire-early/upstream_runtime_v32.py
-          timeout 65 python3 retire-early/upstream_runtime_v32.py --root "$HOME/.local/lib/retire-early-upstream/58108806bb46b39cc6ea1995d975bc97681eaa2f" --data "$HOME/.local/share/retire-early" || echo "::warning::Upstream supplemental module unavailable"
+          timeout 150 python3 retire-early/upstream_runtime_v32.py --root "$HOME/.local/lib/retire-early-upstream/58108806bb46b39cc6ea1995d975bc97681eaa2f" --data "$HOME/.local/share/retire-early" || echo "::warning::Upstream supplemental module unavailable"
           python3 -c 'import json; d=json.load(open("retire-early/upstream_registry_v31.json")); assert len(d["skills"])==74 and len({x["id"] for x in d["skills"]})==74'
           nodebin="$(command -v node || true)"
           runnerroot="$(dirname "$(dirname "$RUNNER_TEMP")")"
