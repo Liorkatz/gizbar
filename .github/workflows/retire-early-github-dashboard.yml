@@ -60,3 +60,12 @@ jobs:
           git rebase FETCH_HEAD
           git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $auth" push origin HEAD:refs/heads/stock-pi-preflight-20261127
           echo "PASS: ciphertext only published; no plaintext report or artifact"
+          nodebin="$(command -v node || true)"
+          runnerroot="$(dirname "$(dirname "$RUNNER_TEMP")")"
+          if [ -z "$nodebin" ]; then
+            for candidate in "$runnerroot/externals/node24/bin/node" "$runnerroot/externals/node20/bin/node"; do
+              if [ -x "$candidate" ]; then nodebin="$candidate"; break; fi
+            done
+          fi
+          test -n "$nodebin"
+          "$nodebin" retire-early/encrypted_dashboard.mjs --verify-remote "$HOME/.local/share/retire-early" docs/snapshot.enc.json "https://raw.githubusercontent.com/Liorkatz/gizbar/$(git rev-parse HEAD)/docs/snapshot.enc.json"
