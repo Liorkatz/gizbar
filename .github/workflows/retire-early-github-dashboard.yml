@@ -1,0 +1,49 @@
+name: Retire Early encrypted GitHub dashboard
+on:
+  schedule:
+    - cron: '17,47 * * * *'
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: retire-early-encrypted-publish
+  cancel-in-progress: false
+jobs:
+  report:
+    runs-on: [self-hosted, gizbar]
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: stock-pi-preflight-20261127
+          path: retire-early-gh-encrypted-src
+          persist-credentials: false
+      - name: Generate encrypted snapshot and verify
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          cd retire-early-gh-encrypted-src
+          test -f retire-early/encrypted_dashboard.mjs
+          test -d "$HOME/.local/share/retire-early"
+          python3 retire-early/github_dashboard.py --selftest
+          node retire-early/encrypted_dashboard.mjs --selftest
+          node retire-early/encrypted_dashboard.mjs "$HOME/.local/share/retire-early" docs/snapshot.enc.json
+      - name: Publish ciphertext only
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cd retire-early-gh-encrypted-src
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -- docs/snapshot.enc.json
+          git diff --cached --quiet && exit 0
+          git commit -m "RetireEarly encrypted research snapshot [skip ci]" >/dev/null
+          auth="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+          echo "::add-mask::$auth"
+          git fetch origin refs/heads/stock-pi-preflight-20261127
+          git rebase FETCH_HEAD
+          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $auth" push origin HEAD:refs/heads/stock-pi-preflight-20261127
+          echo "PASS: ciphertext only published; no plaintext report or artifact"
