@@ -2,6 +2,7 @@
 import argparse, json, sqlite3, time, tempfile
 from pathlib import Path
 from urllib.parse import quote
+from evidence_join_v35 import join, selftest as evidence_selftest
 
 def read(path, fn, default):
     if not path.is_file():
@@ -46,7 +47,9 @@ def snapshot(data):
         free=json.loads((data/"free-runtime-v33.json").read_text())
         if free.get("schema")!=1:free=None
     except (OSError,ValueError,AttributeError):free=None
-    return {"free_runtime":free,"upstream_runtime":upstream,"advanced":advanced,"schema":1,"created":time.time(),"daily":read(data/"research.sqlite3",daily,{"session":None,"items":[]}),"manual":read(data/"alerts-v19.sqlite3",manual,{"latest":None,"items":[]}),"cycles":read(data/"alerts-v19.sqlite3",cycles,[]),"portfolio":read(data/"virtual.sqlite3",portfolio,{"summary":None,"positions":[]})}
+    report={"free_runtime":free,"upstream_runtime":upstream,"advanced":advanced,"schema":1,"created":time.time(),"daily":read(data/"research.sqlite3",daily,{"session":None,"items":[]}),"manual":read(data/"alerts-v19.sqlite3",manual,{"latest":None,"items":[]}),"cycles":read(data/"alerts-v19.sqlite3",cycles,[]),"portfolio":read(data/"virtual.sqlite3",portfolio,{"summary":None,"positions":[]})}
+    report["evidence_join"]=join(report,report["created"])
+    return report
 def build(data,template,out):
     out.mkdir(parents=True,exist_ok=True)
     d=snapshot(data)
@@ -76,6 +79,7 @@ def summary_markdown(d):
     if p: lines.append("רווח/הפסד ממומש מדומה ($): "+cell(p["pnl"]))
     return "\n\n".join(lines)+"\n"
 def selftest():
+    evidence_selftest()
     with tempfile.TemporaryDirectory() as t:
         p=Path(t)
         assert snapshot(p)["manual"]["latest"] is None
