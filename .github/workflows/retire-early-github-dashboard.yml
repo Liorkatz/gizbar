@@ -48,6 +48,7 @@ jobs:
           REPORT_URL: ${{ steps.report.outputs.artifact-url }}
         run: |
           printf '## RetireEarly — private dashboard\n\n[Download HTML dashboard and JSON snapshot](%s)\n\nSign in to GitHub, extract the ZIP, then open index.html. Data is a snapshot, not live. Telegram handles all actions.\n' "$REPORT_URL" >> "$GITHUB_STEP_SUMMARY"
+          cat "$REPORT_PATH/summary.md" >> "$GITHUB_STEP_SUMMARY"
       - name: Remove temporary report
         if: always()
         shell: bash
