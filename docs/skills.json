@@ -21,7 +21,7 @@
         "scripts/fetch_breadth_csv.py"
       ],
       "requirements": true,
-      "state": "not_integrated"
+      "state": "upstream_runtime_adapter"
     },
     {
       "id": "breakout-trade-planner",
@@ -258,7 +258,7 @@
         "scripts/open_finviz_screener.py"
       ],
       "requirements": true,
-      "state": "not_integrated"
+      "state": "public_manual_link"
     },
     {
       "id": "ftd-detector",
@@ -401,7 +401,7 @@
         "scripts/scorer.py"
       ],
       "requirements": true,
-      "state": "not_integrated"
+      "state": "upstream_runtime_adapter"
     },
     {
       "id": "market-environment-analysis",
@@ -799,7 +799,7 @@
         "scripts/uptrend_analyzer.py"
       ],
       "requirements": true,
-      "state": "not_integrated"
+      "state": "upstream_runtime_adapter"
     },
     {
       "id": "us-market-bubble-detector",
