@@ -5,6 +5,7 @@ from datetime import date, datetime, timedelta, timezone
 from urllib.request import Request, build_opener
 import scanner
 from upstream_position_sizer import SizingParameters, calculate_position
+from upstream_reaction_math import compute_daily_stdev, compute_zscore_1d
 
 def read(db,sql,args=()):
     if not db.exists(): return []
@@ -105,8 +106,9 @@ def news_reactions(data,bars,calendar,symbols):
     events={};result=[]
     for a in articles:
         try:
-            at=datetime.fromisoformat(a["published"].replace("Z","+00:00")).astimezone(scanner.NY);syms=json.loads(a["symbols"])
+            at=datetime.fromisoformat(a["published"].replace("Z","+00:00"));syms=json.loads(a["symbols"])
             if at.tzinfo is None:continue
+            at=at.astimezone(scanner.NY)
             ix=next(i for i,d in enumerate(dates) if close[d]>at)
             if ix==0:continue
             for s in syms:
@@ -120,6 +122,9 @@ def news_reactions(data,bars,calendar,symbols):
             a,z=dates[i-1],dates[i+n-1]
             if all(k in p and k in b for k in (a,z)):
                 e["return"+str(n)]=p[z]/p[a]-1;e["spy"+str(n)]=b[z]/b[a]-1;e["excess"+str(n)]=e["return"+str(n)]-e["spy"+str(n)]
+        series=[(d,p[d]) for d in dates if d in p]
+        stdev=compute_daily_stdev(series,e["session"])
+        e["zscore1"]=compute_zscore_1d(e.get("return1"),stdev)
         e["state"]="observed" if "excess1" in e else "pending";result.append(e)
     return result
 
@@ -167,6 +172,7 @@ def selftest():
     p=plan(bars,scanner.day(bars[-1]["t"]))
     assert p and p["state"]=="hypothetical" and p["stop"]<p["entry"]<p["target"] and p["risk_usd"]<=10
     assert plan(bars,"2000-01-01") is None
+    assert compute_zscore_1d(.02,.01)==2
     f={"facts":{"us-gaap":{"Revenues":{"units":{"USD":[{"start":"2024-01-01","end":"2024-12-31","filed":"2025-02-01","form":"10-K","val":100},{"start":"2025-01-01","end":"2025-12-31","filed":"2026-02-01","form":"10-K","val":110}]}}}}}
     assert abs(fundamentals(f,d)["revenue_growth"]-.1)<1e-9
     assert len(annual_facts(f["facts"]["us-gaap"],["Revenues"],"USD",date(2025,3,1)))==1
