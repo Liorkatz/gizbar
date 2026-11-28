@@ -1,16 +1,16 @@
-name: Retire Early private GitHub dashboard
+name: Retire Early encrypted GitHub dashboard
 on:
   push:
     branches: [stock-pi-preflight-20261127]
     paths:
-      - 'docs/index.html'
-      - 'retire-early/github_dashboard.py'
       - '.github/workflows/retire-early-github-dashboard.yml'
+      - 'retire-early/encrypted_dashboard.mjs'
+      - 'docs/index.html'
   workflow_dispatch:
 permissions:
-  contents: read
+  contents: write
 concurrency:
-  group: retire-early-github-dashboard
+  group: retire-early-encrypted-publish
   cancel-in-progress: false
 jobs:
   report:
@@ -19,39 +19,33 @@ jobs:
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
-          path: retire-early-gh-report-src
+          ref: stock-pi-preflight-20261127
+          path: retire-early-gh-encrypted-src
           persist-credentials: false
-      - name: Test and generate read-only report
+      - name: Generate encrypted snapshot and verify
         shell: bash
         run: |
           set -euo pipefail
           umask 077
-          src=retire-early-gh-report-src
-          python3 "$src/retire-early/github_dashboard.py" --selftest
-          data="$HOME/.local/share/retire-early"
-          test -d "$data"
-          out="$RUNNER_TEMP/retire-early-report-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
-          mkdir -p "$out"
-          python3 "$src/retire-early/github_dashboard.py" --data "$data" --template "$src/docs/index.html" --out "$out"
-          echo "REPORT_PATH=$out" >> "$GITHUB_ENV"
-      - name: Upload private HTML and JSON report
-        id: report
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: retire-early-dashboard
-          path: ${{ env.REPORT_PATH }}
-          retention-days: 7
-          if-no-files-found: error
-      - name: Link private report
+          cd retire-early-gh-encrypted-src
+          test -f retire-early/encrypted_dashboard.mjs
+          test -d "$HOME/.local/share/retire-early"
+          python3 retire-early/github_dashboard.py --selftest
+          node retire-early/encrypted_dashboard.mjs --selftest
+          node retire-early/encrypted_dashboard.mjs "$HOME/.local/share/retire-early" docs/snapshot.enc.json
+      - name: Publish ciphertext only
         shell: bash
         env:
-          REPORT_URL: ${{ steps.report.outputs.artifact-url }}
+          GH_TOKEN: ${{ github.token }}
         run: |
-          printf '## RetireEarly — private dashboard\n\n[Download HTML dashboard and JSON snapshot](%s)\n\nSign in to GitHub, extract the ZIP, then open index.html. Data is a snapshot, not live. Telegram handles all actions.\n' "$REPORT_URL" >> "$GITHUB_STEP_SUMMARY"
-          cat "$REPORT_PATH/summary.md" >> "$GITHUB_STEP_SUMMARY"
-      - name: Remove temporary report
-        if: always()
-        shell: bash
-        run: |
-          out="$RUNNER_TEMP/retire-early-report-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
-          rm -rf -- "$out"
+          set -euo pipefail
+          cd retire-early-gh-encrypted-src
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -- docs/snapshot.enc.json
+          git diff --cached --quiet && exit 0
+          git commit -m "RetireEarly encrypted research snapshot [skip ci]" >/dev/null
+          auth="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+          echo "::add-mask::$auth"
+          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $auth" push origin HEAD:refs/heads/stock-pi-preflight-20261127
+          echo "PASS: ciphertext only published; no plaintext report or artifact"
