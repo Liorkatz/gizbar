@@ -1,0 +1,73 @@
+"""Build a private read-only HTML report, never commit trading data."""
+import argparse, json, sqlite3, time, tempfile
+from pathlib import Path
+from urllib.parse import quote
+
+def read(path, fn, default):
+    if not path.is_file():
+        return default
+    try:
+        with sqlite3.connect(path.resolve().as_uri()+"?mode=ro", uri=True, timeout=5) as db:
+            db.row_factory=sqlite3.Row
+            db.execute("PRAGMA query_only=ON")
+            db.execute("BEGIN")
+            return fn(db)
+    except sqlite3.Error:
+        return {**default, "error":"unavailable"} if isinstance(default,dict) else default
+
+def rows(db, sql, args=()):
+    return [dict(r) for r in db.execute(sql,args)]
+def exists(db,name):
+    return bool(db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?",(name,)).fetchone())
+def daily(db):
+    if not exists(db,"scans"):return {"session":None,"items":[]}
+    r=db.execute("SELECT session,version FROM scans ORDER BY session DESC,version DESC LIMIT 1").fetchone()
+    return {"session":r[0],"version":r[1],"items":rows(db,"SELECT symbol,score FROM scans WHERE session=? AND version=? ORDER BY score DESC,symbol LIMIT 5",tuple(r))} if r else {"session":None,"items":[]}
+def manual(db):
+    if not exists(db,"manual_runs") or not exists(db,"manual_items"):return {"latest":None,"items":[]}
+    r=db.execute("SELECT id,created,mode,session,coverage,universe,matched,status FROM manual_runs ORDER BY id DESC LIMIT 1").fetchone()
+    return {"latest":dict(r),"items":rows(db,"SELECT rank,symbol,context FROM manual_items WHERE run_id=? ORDER BY rank LIMIT 5",(r["id"],))} if r else {"latest":None,"items":[]}
+def cycles(db):
+    return rows(db,"SELECT ts,day,state,coverage,candidates FROM cycles ORDER BY ts DESC LIMIT 20") if exists(db,"cycles") else []
+def portfolio(db):
+    if not exists(db,"proposals") or not exists(db,"positions"):return {"summary":None,"positions":[]}
+    r=db.execute("SELECT COUNT(*) n,COALESCE(SUM(pnl),0) pnl,COALESCE(SUM(pnl>0),0) wins,COALESCE(SUM(pnl<0),0) losses FROM proposals WHERE state='filled' AND side='sell'").fetchone()
+    return {"summary":dict(r),"positions":rows(db,"SELECT symbol,entry_day,qty,price FROM positions WHERE closed=0 ORDER BY id LIMIT 100")}
+def snapshot(data):
+    return {"schema":1,"created":time.time(),"daily":read(data/"research.sqlite3",daily,{"session":None,"items":[]}),"manual":read(data/"alerts-v19.sqlite3",manual,{"latest":None,"items":[]}),"cycles":read(data/"alerts-v19.sqlite3",cycles,[]),"portfolio":read(data/"virtual.sqlite3",portfolio,{"summary":None,"positions":[]})}
+def build(data,template,out):
+    out.mkdir(parents=True,exist_ok=True)
+    d=snapshot(data)
+    raw=json.dumps(d,ensure_ascii=False,allow_nan=False)
+    (out/"snapshot.json").write_text(raw,encoding="utf-8")
+    safe=raw.replace("<","\\u003c").replace(">","\\u003e").replace("&","\\u0026")
+    marker='<script type="application/json" id="snapshot">null</script>'
+    html=template.read_text(encoding="utf-8")
+    assert html.count(marker)==1
+    (out/"index.html").write_text(html.replace(marker,marker.replace(">null<",">"+safe+"<")),encoding="utf-8")
+    return d
+def selftest():
+    with tempfile.TemporaryDirectory() as t:
+        p=Path(t)
+        assert snapshot(p)["manual"]["latest"] is None
+        with sqlite3.connect(p/"alerts-v19.sqlite3") as db:
+            db.executescript("CREATE TABLE manual_runs(id,created,mode,session,coverage,universe,matched,status);CREATE TABLE manual_items(run_id,rank,symbol,context);INSERT INTO manual_runs VALUES(1,10,'regular','2026-01-01',10,20,1,'complete');INSERT INTO manual_items VALUES(1,1,'TEST','</script>');")
+        (p/"template").write_text('<script type="application/json" id="snapshot">null</script>')
+        d=build(p,p/"template",p/"out")
+        assert d["manual"]["items"][0]["symbol"]=="TEST"
+        assert (p/"out/index.html").read_text().count("</script>")==1
+        assert json.loads((p/"out/snapshot.json").read_text())["schema"]==1
+        print("PASS: missing tables, read-only snapshot and safe HTML embedding")
+if __name__=="__main__":
+    a=argparse.ArgumentParser()
+    a.add_argument("--selftest",action="store_true")
+    a.add_argument("--data",type=Path)
+    a.add_argument("--template",type=Path)
+    a.add_argument("--out",type=Path)
+    args=a.parse_args()
+    if args.selftest:selftest()
+    else:
+        assert args.data and args.template and args.out
+        d=build(args.data,args.template,args.out)
+        assert d["schema"]==1
+        print("PASS: private report generated")
