@@ -96,6 +96,34 @@ def coach(root,trades):
             "missing":["pre-entry thesis","setup confirmation","recorded stop","risk plan","journal reflection"],
             "source_review_executed":True,"note":"No behavioral conclusion or operating rule accepted from incomplete evidence."}
 
+def fluency(root,data):
+    path=data/"stockbee.sqlite3"
+    if not path.is_file():return {"state":"missing_database"}
+    with sqlite3.connect(path.resolve().as_uri()+"?mode=ro",uri=True,timeout=5) as db:
+        db.execute("PRAGMA query_only=ON")
+        rows=db.execute("SELECT session,symbol,payload FROM screenings WHERE version=? ORDER BY session DESC,symbol LIMIT 3000",("stockbee-a233e79-alpaca-calendar-v1",)).fetchall()
+    candidates=[];invalid=0
+    for session,symbol,payload in rows:
+        try:
+            x=json.loads(payload)
+            if x.get("local_action")!="MANUAL_REVIEW_ONLY":continue
+            if x.get("symbol")!=symbol or (x.get("date") or x.get("setup_date"))!=session:raise ValueError()
+            date.fromisoformat(session)
+            e=x.get("entry_reference");s=x.get("stop_reference")
+            if not finite(e) or not finite(s) or not 0<s<e:raise ValueError()
+            if not 0<(e-s)/e<=.04:raise ValueError()
+            candidates.append(x)
+        except (ValueError,TypeError,AttributeError):invalid+=1
+    if not candidates:return {"state":"no_verified_setups","rows_read":len(rows),"invalid":invalid}
+    script=root/"skills/stockbee-setup-fluency-trainer/scripts/build_model_book.py"
+    d=invoke(script,"make_studyable_records",[candidates])
+    if not isinstance(d,list) or len(d)!=2:return {"state":"dependency_or_source_unavailable"}
+    records,stats=d
+    if len(records)!=stats.get("studyable"):return {"state":"invalid"}
+    ids={r["record_id"] for r in records}
+    return {"state":"ingest_only","rows_read":len(rows),"studyable":len(ids),"invalid":invalid,"pending":len(ids),
+            "scope":"original setup tagging on verified stored watchlist candidates; no forward outcome claimed, no actual fill or success rate inferred"}
+
 def selftest():
     with tempfile.TemporaryDirectory() as tmp:
         path=Path(tmp)/"virtual.sqlite3"
@@ -116,7 +144,7 @@ def main(root,data):
     if subprocess.check_output(["git","-C",str(root),"rev-parse","HEAD"],text=True).strip()!=PIN:raise RuntimeError("pin")
     j=journal(data/"virtual.sqlite3");t=j.pop("trades")
     d={"schema":1,"date":date.today().isoformat(),"ledger":j,"risk":realized_risk(t),
-       "digest":digest(root,t,date.today()),"coach":coach(root,t)}
+       "digest":digest(root,t,date.today()),"coach":coach(root,t),"fluency":fluency(root,data)}
     if j["state"]=="partial":d["risk"]["state"]="partial_ledger"
     out=data/"offline-review-v34.json";tmp=out.with_suffix(".tmp")
     fd=os.open(tmp,os.O_WRONLY|os.O_CREAT|os.O_TRUNC|os.O_NOFOLLOW,0o600)
