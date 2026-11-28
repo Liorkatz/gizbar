@@ -2,7 +2,7 @@
 import argparse, json, sqlite3, time, tempfile
 from pathlib import Path
 from urllib.parse import quote
-from evidence_join_v35 import join, selftest as evidence_selftest
+from evidence_join_v35 import join, group_summary, selftest as evidence_selftest
 
 def read(path, fn, default):
     if not path.is_file():
@@ -55,6 +55,7 @@ def snapshot(data):
     except (OSError,ValueError,AttributeError):free=None
     report={"free_runtime":free,"upstream_runtime":upstream,"advanced":advanced,"schema":1,"created":time.time(),"daily":read(data/"research.sqlite3",daily,{"session":None,"items":[]}),"manual":read(data/"alerts-v19.sqlite3",manual,{"latest":None,"items":[]}),"cycles":read(data/"alerts-v19.sqlite3",cycles,[]),"automatic":read(data/"alerts-v19.sqlite3",automatic,{"session":None,"items":[],"cycle":None}),"portfolio":read(data/"virtual.sqlite3",portfolio,{"summary":None,"positions":[]})}
     report["evidence_join"]=join(report,report["created"])
+    report["group_research_summary"]=group_summary(report,report["created"])
     return report
 def build(data,template,out):
     out.mkdir(parents=True,exist_ok=True)
