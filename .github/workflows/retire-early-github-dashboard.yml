@@ -6,6 +6,9 @@ on:
       - '.github/workflows/retire-early-github-dashboard.yml'
       - 'retire-early/encrypted_dashboard.mjs'
       - 'docs/index.html'
+      - 'retire-early/advanced_v31.py'
+      - 'retire-early/upstream_runtime_v32.py'
+      - 'retire-early/github_dashboard.py'
   workflow_dispatch:
 permissions:
   contents: write
