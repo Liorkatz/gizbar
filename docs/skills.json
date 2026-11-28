@@ -249,7 +249,7 @@
         "scripts/sector_contract.py"
       ],
       "requirements": true,
-      "state": "not_integrated"
+      "state": "upstream_runtime_adapter"
     },
     {
       "id": "finviz-screener",
@@ -630,7 +630,7 @@
         "scripts/validate_workflows.py"
       ],
       "requirements": true,
-      "state": "not_integrated"
+      "state": "upstream_runtime_adapter"
     },
     {
       "id": "stanley-druckenmiller-investment",
@@ -785,7 +785,7 @@
         "scripts/recommend.py"
       ],
       "requirements": true,
-      "state": "not_integrated"
+      "state": "upstream_runtime_adapter"
     },
     {
       "id": "uptrend-analyzer",
