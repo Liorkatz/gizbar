@@ -55,7 +55,7 @@ def composite(root,skill,script):
         with tempfile.TemporaryDirectory() as tmp:
             p=command(root,skill,script,["--output-dir",tmp],50)
             if p.returncode:return {"state":"dependency_or_source_unavailable"}
-            files=list(Path(tmp).glob("*.json"))
+            files=list(Path(tmp).glob("market_breadth_20*.json" if skill=="market-breadth-analyzer" else "uptrend_analysis_20*.json"))
             if len(files)!=1:return {"state":"invalid"}
             d=json.loads(files[0].read_text());m=d["metadata"];c=d["composite"];cov=d["evaluation_coverage"]
             stamp=m.get("latest_data_date") or m.get("data_freshness",{}).get("latest_date")
