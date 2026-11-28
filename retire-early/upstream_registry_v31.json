@@ -1,0 +1,895 @@
+{
+  "source": "https://github.com/tradermonty/claude-trading-skills/tree/58108806bb46b39cc6ea1995d975bc97681eaa2f",
+  "commit": "58108806bb46b39cc6ea1995d975bc97681eaa2f",
+  "skills": [
+    {
+      "id": "backtest-expert",
+      "source_path": "skills/backtest-expert/SKILL.md",
+      "scripts": [
+        "scripts/evaluate_backtest.py"
+      ],
+      "requirements": true,
+      "state": "local_exploratory"
+    },
+    {
+      "id": "breadth-chart-analyst",
+      "source_path": "skills/breadth-chart-analyst/SKILL.md",
+      "scripts": [
+        "scripts/detect_breadth_values.py",
+        "scripts/detect_uptrend_ratio.py",
+        "scripts/extract_chart_right_edge.py",
+        "scripts/fetch_breadth_csv.py"
+      ],
+      "requirements": true,
+      "state": "not_integrated"
+    },
+    {
+      "id": "breakout-trade-planner",
+      "source_path": "skills/breakout-trade-planner/SKILL.md",
+      "scripts": [
+        "scripts/_market_calendar.py",
+        "scripts/order_builder.py",
+        "scripts/plan_breakout_trades.py",
+        "scripts/risk_calculator.py"
+      ],
+      "requirements": true,
+      "state": "local_partial_atr"
+    },
+    {
+      "id": "canslim-screener",
+      "source_path": "skills/canslim-screener/SKILL.md",
+      "scripts": [
+        "scripts/_price_bars.py",
+        "scripts/check_institutional_endpoint.py",
+        "scripts/finviz_stock_client.py",
+        "scripts/fmp_client.py",
+        "scripts/report_generator.py",
+        "scripts/scorer.py",
+        "scripts/screen_canslim.py"
+      ],
+      "requirements": true,
+      "state": "not_integrated"
+    },
+    {
+      "id": "contrarian-setup-gate",
+      "source_path": "skills/contrarian-setup-gate/SKILL.md",
+      "scripts": [
+        "scripts/gate_logic.py",
+        "scripts/run_contrarian_setup_gate.py"
+      ],
+      "requirements": true,
+      "state": "not_integrated"
+    },
+    {
+      "id": "cot-contrarian-detector",
+      "source_path": "skills/cot-contrarian-detector/SKILL.md",
+      "scripts": [
+        "scripts/cot_index.py",
+        "scripts/fmp_client.py",
+        "scripts/screen_cot_crowding.py"
+      ],
+      "requirements": true,
+      "state": "not_integrated"
+    },
+    {
+      "id": "crypto-regime-analyzer",
+      "source_path": "skills/crypto-regime-analyzer/SKILL.md",
+      "scripts": [
+        "scripts/coingecko_payloads.py",
+        "scripts/crypto_regime_analyzer.py",
+        "scripts/data_client.py",
+        "scripts/numeric_utils.py",
+        "scripts/report_generator.py",
+        "scripts/scorer.py"
+      ],
+      "requirements": true,
+      "state": "not_integrated"
+    },
+    {
+      "id": "data-quality-checker",
+      "source_path": "skills/data-quality-checker/SKILL.md",
+      "scripts": [
+        "scripts/check_data_quality.py"
+      ],
+      "requirements": true,
+      "state": "not_integrated"
+    },
+    {
+      "id": "dividend-growth-pullback-screener",
+      "source_path": "skills/dividend-growth-pullback-screener/SKILL.md",
+      "scripts": [
+        "scripts/dividend_history.py",
+        "scripts/fmp_client.py",
+        "scripts/screen_dividend_growth_rsi.py"
+      ],
+      "requirements": true,
+      "state": "not_integrated"
+    },
+    {
+      "id": "downtrend-duration-analyzer",
+      "source_path": "skills/downtrend-duration-analyzer/SKILL.md",
+      "scripts": [
+        "scripts/analyze_downtrends.py",
+        "scripts/downtrend_fmp_client.py",
+        "scripts/evaluation_coverage.py",
+        "scripts/fmp_client.py",
+        "scripts/generate_histogram_html.py"
+      ],
+      "requirements": true,
+      "state": "not_integrated"
+    },
+    {
+      "id": "drawdown-circuit-breaker",
+      "source_path": "skills/drawdown-circuit-breaker/SKILL.md",
+      "scripts": [
+        "scripts/_market_calendar.py",
+        "scripts/check_circuit_breaker.py"
+      ],
+      "requirements": true,
+      "state": "not_integrated"
+    },
+    {
+      "id": "dual-axis-skill-reviewer",
+      "source_path": "skills/dual-axis-skill-reviewer/SKILL.md",
+      "scripts": [
+        "scripts/run_dual_axis_review.py"
+      ],
+      "requirements": true,
+      "state": "not_integrated"
+    },
+    {
+      "id": "earnings-calendar",
+      "source_path": "skills/earnings-calendar/SKILL.md",
+      "scripts": [
+        "scripts/_fmp_compat.py",
+        "scripts/fetch_earnings_fmp.py",
+        "scripts/fmp_client.py",
+        "scripts/generate_report.py"
+      ],
+      "requirements": true,
+      "state": "not_integrated"
+    },
+    {
+      "id": "earnings-trade-analyzer",
+      "source_path": "skills/earnings-trade-analyzer/SKILL.md",
+      "scripts": [
+        "scripts/_fmp_compat.py",
+        "scripts/_market_calendar.py",
+        "scripts/analyze_earnings_trades.py",
+        "scripts/fmp_client.py",
+        "scripts/report_generator.py",
+        "scripts/scorer.py"
+      ],
+      "requirements": true,
+      "state": "not_integrated"
+    },
+    {
+      "id": "economic-calendar-fetcher",
+      "source_path": "skills/economic-calendar-fetcher/SKILL.md",
+      "scripts": [
+        "scripts/fmp_client.py",
+        "scripts/get_economic_calendar.py"
+      ],
+      "requirements": true,
+      "state": "not_integrated"
+    },
+    {
+      "id": "edge-candidate-agent",
+      "source_path": "skills/edge-candidate-agent/SKILL.md",
+      "scripts": [
+        "scripts/auto_detect_candidates.py",
+        "scripts/candidate_contract.py",
+        "scripts/export_candidate.py",
+        "scripts/validate_candidate.py"
+      ],
+      "requirements": true,
+      "state": "not_integrated"
+    },
+    {
+      "id": "edge-concept-synthesizer",
+      "source_path": "skills/edge-concept-synthesizer/SKILL.md",
+      "scripts": [
+        "scripts/synthesize_edge_concepts.py"
+      ],
+      "requirements": true,
+      "state": "not_integrated"
+    },
+    {
+      "id": "edge-hint-extractor",
+      "source_path": "skills/edge-hint-extractor/SKILL.md",
+      "scripts": [
+        "scripts/build_hints.py"
+      ],
+      "requirements": true,
+      "state": "not_integrated"
+    },
+    {
+      "id": "edge-pipeline-orchestrator",
+      "source_path": "skills/edge-pipeline-orchestrator/SKILL.md",
+      "scripts": [
+        "scripts/orchestrate_edge_pipeline.py"
+      ],
+      "requirements": true,
+      "state": "not_integrated"
+    },
+    {
+      "id": "edge-signal-aggregator",
+      "source_path": "skills/edge-signal-aggregator/SKILL.md",
+      "scripts": [
+        "scripts/aggregate_signals.py"
+      ],
+      "requirements": true,
+      "state": "not_integrated"
+    },
+    {
+      "id": "edge-strategy-designer",
+      "source_path": "skills/edge-strategy-designer/SKILL.md",
+      "scripts": [
+        "scripts/design_strategy_drafts.py"
+      ],
+      "requirements": true,
+      "state": "not_integrated"
+    },
+    {
+      "id": "edge-strategy-reviewer",
+      "source_path": "skills/edge-strategy-reviewer/SKILL.md",
+      "scripts": [
+        "scripts/review_strategy_drafts.py"
+      ],
+      "requirements": true,
+      "state": "not_integrated"
+    },
+    {
+      "id": "exposure-coach",
+      "source_path": "skills/exposure-coach/SKILL.md",
+      "scripts": [
+        "scripts/calculate_exposure.py",
+        "scripts/evaluation_coverage.py",
+        "scripts/provenance_contract.py",
+        "scripts/sector_contract.py"
+      ],
+      "requirements": true,
+      "state": "not_integrated"
+    },
+    {
+      "id": "finviz-screener",
+      "source_path": "skills/finviz-screener/SKILL.md",
+      "scripts": [
+        "scripts/open_finviz_screener.py"
+      ],
+      "requirements": true,
+      "state": "not_integrated"
+    },
+    {
+      "id": "ftd-detector",
+      "source_path": "skills/ftd-detector/SKILL.md",
+      "scripts": [
+        "scripts/_market_calendar.py",
+        "scripts/_price_bars.py",
+        "scripts/fmp_client.py",
+        "scripts/ftd_detector.py",
+        "scripts/ftd_lifecycle.py",
+        "scripts/post_ftd_monitor.py",
+        "scripts/rally_tracker.py",
+        "scripts/report_generator.py"
+      ],
+      "requirements": true,
+      "state": "not_integrated"
+    },
+    {
+      "id": "futures-position-sizer",
+      "source_path": "skills/futures-position-sizer/SKILL.md",
+      "scripts": [
+        "scripts/futures_position_sizer.py",
+        "scripts/futures_sizing.py"
+      ],
+      "requirements": true,
+      "state": "not_integrated"
+    },
+    {
+      "id": "fxmacrodata-calendar",
+      "source_path": "skills/fxmacrodata-calendar/SKILL.md",
+      "scripts": [
+        "scripts/fetch_calendar.py"
+      ],
+      "requirements": true,
+      "state": "not_integrated"
+    },
+    {
+      "id": "ibd-distribution-day-monitor",
+      "source_path": "skills/ibd-distribution-day-monitor/SKILL.md",
+      "scripts": [
+        "scripts/_fmp_compat.py",
+        "scripts/_market_calendar.py",
+        "scripts/data_loader.py",
+        "scripts/distribution_day_tracker.py",
+        "scripts/exposure_policy.py",
+        "scripts/fmp_client.py",
+        "scripts/history_utils.py",
+        "scripts/ibd_monitor.py",
+        "scripts/math_utils.py",
+        "scripts/models.py",
+        "scripts/report_generator.py",
+        "scripts/risk_classifier.py"
+      ],
+      "requirements": true,
+      "state": "not_integrated"
+    },
+    {
+      "id": "institutional-flow-tracker",
+      "source_path": "skills/institutional-flow-tracker/SKILL.md",
+      "scripts": [
+        "scripts/analyze_single_stock.py",
+        "scripts/data_quality.py",
+        "scripts/fmp_client.py",
+        "scripts/track_institution_portfolio.py",
+        "scripts/track_institutional_flow.py"
+      ],
+      "requirements": true,
+      "state": "not_integrated"
+    },
+    {
+      "id": "kanchi-dividend-review-monitor",
+      "source_path": "skills/kanchi-dividend-review-monitor/SKILL.md",
+      "scripts": [
+        "scripts/build_review_queue.py"
+      ],
+      "requirements": true,
+      "state": "not_integrated"
+    },
+    {
+      "id": "kanchi-dividend-sop",
+      "source_path": "skills/kanchi-dividend-sop/SKILL.md",
+      "scripts": [
+        "scripts/build_entry_signals.py",
+        "scripts/build_sop_plan.py",
+        "scripts/dividend_basis.py",
+        "scripts/event_scanner.py",
+        "scripts/fmp_client.py",
+        "scripts/payout_safety.py",
+        "scripts/regular_yield_history.py",
+        "scripts/sourced_financials.py",
+        "scripts/thresholds.py",
+        "scripts/verdict.py"
+      ],
+      "requirements": true,
+      "state": "not_integrated"
+    },
+    {
+      "id": "kanchi-dividend-us-tax-accounting",
+      "source_path": "skills/kanchi-dividend-us-tax-accounting/SKILL.md",
+      "scripts": [
+        "scripts/build_tax_planning_sheet.py"
+      ],
+      "requirements": true,
+      "state": "not_integrated"
+    },
+    {
+      "id": "macro-regime-detector",
+      "source_path": "skills/macro-regime-detector/SKILL.md",
+      "scripts": [
+        "scripts/fmp_client.py",
+        "scripts/macro_regime_detector.py",
+        "scripts/report_generator.py",
+        "scripts/scorer.py"
+      ],
+      "requirements": true,
+      "state": "not_integrated"
+    },
+    {
+      "id": "manifoldbt-backtester",
+      "source_path": "skills/manifoldbt-backtester/SKILL.md",
+      "scripts": [
+        "scripts/bridge.py",
+        "scripts/round_trips.py",
+        "scripts/run_backtest.py",
+        "scripts/spec.py"
+      ],
+      "requirements": true,
+      "state": "not_integrated"
+    },
+    {
+      "id": "market-breadth-analyzer",
+      "source_path": "skills/market-breadth-analyzer/SKILL.md",
+      "scripts": [
+        "scripts/csv_client.py",
+        "scripts/evaluation_coverage.py",
+        "scripts/history_tracker.py",
+        "scripts/market_breadth_analyzer.py",
+        "scripts/provenance_contract.py",
+        "scripts/report_generator.py",
+        "scripts/scorer.py"
+      ],
+      "requirements": true,
+      "state": "not_integrated"
+    },
+    {
+      "id": "market-environment-analysis",
+      "source_path": "skills/market-environment-analysis/SKILL.md",
+      "scripts": [
+        "scripts/_market_calendar.py",
+        "scripts/market_utils.py"
+      ],
+      "requirements": true,
+      "state": "local_partial"
+    },
+    {
+      "id": "market-news-analyst",
+      "source_path": "skills/market-news-analyst/SKILL.md",
+      "scripts": [],
+      "requirements": false,
+      "state": "not_integrated"
+    },
+    {
+      "id": "market-top-detector",
+      "source_path": "skills/market-top-detector/SKILL.md",
+      "scripts": [
+        "scripts/_market_calendar.py",
+        "scripts/_price_bars.py",
+        "scripts/breadth_csv_client.py",
+        "scripts/fmp_client.py",
+        "scripts/historical_comparator.py",
+        "scripts/market_top_detector.py",
+        "scripts/price_bar_utils.py",
+        "scripts/report_generator.py",
+        "scripts/scenario_engine.py",
+        "scripts/scorer.py",
+        "scripts/utils.py"
+      ],
+      "requirements": true,
+      "state": "not_integrated"
+    },
+    {
+      "id": "mt5-robot-tester",
+      "source_path": "skills/mt5-robot-tester/SKILL.md",
+      "scripts": [
+        "scripts/dashboard.py",
+        "scripts/mt5_batch_tester.py",
+        "scripts/mt5_common.py",
+        "scripts/mt5_learnings.py",
+        "scripts/parse_mt5_optimization.py",
+        "scripts/parse_mt5_report.py"
+      ],
+      "requirements": true,
+      "state": "not_integrated"
+    },
+    {
+      "id": "news-reaction-failure-analyzer",
+      "source_path": "skills/news-reaction-failure-analyzer/SKILL.md",
+      "scripts": [
+        "scripts/analyze_news_reaction.py",
+        "scripts/fmp_client.py",
+        "scripts/reaction_math.py"
+      ],
+      "requirements": true,
+      "state": "local_partial_event_study"
+    },
+    {
+      "id": "options-strategy-advisor",
+      "source_path": "skills/options-strategy-advisor/SKILL.md",
+      "scripts": [
+        "scripts/black_scholes.py",
+        "scripts/fmp_client.py"
+      ],
+      "requirements": true,
+      "state": "not_integrated"
+    },
+    {
+      "id": "pair-trade-screener",
+      "source_path": "skills/pair-trade-screener/SKILL.md",
+      "scripts": [
+        "scripts/analyze_spread.py",
+        "scripts/find_pairs.py",
+        "scripts/fmp_client.py",
+        "scripts/pair_fmp_client.py",
+        "scripts/statsmodels_support.py"
+      ],
+      "requirements": true,
+      "state": "not_integrated"
+    },
+    {
+      "id": "parabolic-short-trade-planner",
+      "source_path": "skills/parabolic-short-trade-planner/SKILL.md",
+      "scripts": [
+        "scripts/_fmp_compat.py",
+        "scripts/_market_calendar.py",
+        "scripts/bar_normalizer.py",
+        "scripts/broker_short_inventory_adapter.py",
+        "scripts/check_live_apis.py",
+        "scripts/fmp_client.py",
+        "scripts/generate_pre_market_plan.py",
+        "scripts/intraday_size_resolver.py",
+        "scripts/intraday_state_machine.py",
+        "scripts/intraday_state_store.py",
+        "scripts/invalidation_rules.py",
+        "scripts/manual_reasons.py",
+        "scripts/market_clock.py",
+        "scripts/math_helpers.py",
+        "scripts/monitor_intraday_trigger.py",
+        "scripts/parabolic_report_generator.py",
+        "scripts/parabolic_scorer.py",
+        "scripts/screen_parabolic.py",
+        "scripts/size_recipe_builder.py",
+        "scripts/ssr_state_tracker.py",
+        "scripts/state_caps.py",
+        "scripts/vwap.py"
+      ],
+      "requirements": true,
+      "state": "not_integrated"
+    },
+    {
+      "id": "pead-screener",
+      "source_path": "skills/pead-screener/SKILL.md",
+      "scripts": [
+        "scripts/_fmp_compat.py",
+        "scripts/_price_bars.py",
+        "scripts/fmp_client.py",
+        "scripts/price_bar_utils.py",
+        "scripts/report_generator.py",
+        "scripts/scorer.py",
+        "scripts/screen_pead.py"
+      ],
+      "requirements": true,
+      "state": "not_integrated"
+    },
+    {
+      "id": "portfolio-manager",
+      "source_path": "skills/portfolio-manager/SKILL.md",
+      "scripts": [
+        "scripts/check_alpaca_connection.py",
+        "scripts/normalize_alpaca_positions.py",
+        "scripts/reconcile_positions.py",
+        "scripts/review_csv.py"
+      ],
+      "requirements": true,
+      "state": "local_paper_only"
+    },
+    {
+      "id": "position-sizer",
+      "source_path": "skills/position-sizer/SKILL.md",
+      "scripts": [
+        "scripts/position_sizer.py"
+      ],
+      "requirements": true,
+      "state": "upstream_code_integrated"
+    },
+    {
+      "id": "pre-trade-discipline-gate",
+      "source_path": "skills/pre-trade-discipline-gate/SKILL.md",
+      "scripts": [
+        "scripts/approved_rules.py",
+        "scripts/check_pre_trade_discipline.py",
+        "scripts/manage_approved_rules.py",
+        "scripts/review_rule_adherence.py",
+        "scripts/review_rule_experiment.py"
+      ],
+      "requirements": true,
+      "state": "not_integrated"
+    },
+    {
+      "id": "residual-edge-analyzer",
+      "source_path": "skills/residual-edge-analyzer/SKILL.md",
+      "scripts": [
+        "scripts/analyze_residual_edge.py"
+      ],
+      "requirements": true,
+      "state": "not_integrated"
+    },
+    {
+      "id": "scenario-analyzer",
+      "source_path": "skills/scenario-analyzer/SKILL.md",
+      "scripts": [],
+      "requirements": false,
+      "state": "not_integrated"
+    },
+    {
+      "id": "sector-analyst",
+      "source_path": "skills/sector-analyst/SKILL.md",
+      "scripts": [
+        "scripts/analyze_sector_rotation.py"
+      ],
+      "requirements": true,
+      "state": "not_integrated"
+    },
+    {
+      "id": "signal-postmortem",
+      "source_path": "skills/signal-postmortem/SKILL.md",
+      "scripts": [
+        "scripts/fmp_client.py",
+        "scripts/postmortem_analyzer.py",
+        "scripts/postmortem_fmp_client.py",
+        "scripts/postmortem_recorder.py"
+      ],
+      "requirements": true,
+      "state": "not_integrated"
+    },
+    {
+      "id": "skill-designer",
+      "source_path": "skills/skill-designer/SKILL.md",
+      "scripts": [
+        "scripts/build_design_prompt.py"
+      ],
+      "requirements": true,
+      "state": "not_integrated"
+    },
+    {
+      "id": "skill-idea-miner",
+      "source_path": "skills/skill-idea-miner/SKILL.md",
+      "scripts": [
+        "scripts/__init__.py",
+        "scripts/mine_session_logs.py",
+        "scripts/score_ideas.py"
+      ],
+      "requirements": true,
+      "state": "not_integrated"
+    },
+    {
+      "id": "skill-integration-tester",
+      "source_path": "skills/skill-integration-tester/SKILL.md",
+      "scripts": [
+        "scripts/validate_workflows.py"
+      ],
+      "requirements": true,
+      "state": "not_integrated"
+    },
+    {
+      "id": "stanley-druckenmiller-investment",
+      "source_path": "skills/stanley-druckenmiller-investment/SKILL.md",
+      "scripts": [
+        "scripts/allocation_engine.py",
+        "scripts/report_generator.py",
+        "scripts/report_loader.py",
+        "scripts/scorer.py",
+        "scripts/strategy_synthesizer.py"
+      ],
+      "requirements": true,
+      "state": "not_integrated"
+    },
+    {
+      "id": "stockbee-20pct-study",
+      "source_path": "skills/stockbee-20pct-study/SKILL.md",
+      "scripts": [
+        "scripts/fmp_client.py",
+        "scripts/run_20pct_study.py"
+      ],
+      "requirements": true,
+      "state": "not_integrated"
+    },
+    {
+      "id": "stockbee-episodic-pivot-analyzer",
+      "source_path": "skills/stockbee-episodic-pivot-analyzer/SKILL.md",
+      "scripts": [
+        "scripts/analyze_ep.py",
+        "scripts/fmp_client.py"
+      ],
+      "requirements": true,
+      "state": "not_integrated"
+    },
+    {
+      "id": "stockbee-exhaustion-hammer-screener",
+      "source_path": "skills/stockbee-exhaustion-hammer-screener/SKILL.md",
+      "scripts": [
+        "scripts/evaluation_coverage.py",
+        "scripts/fmp_client.py",
+        "scripts/screen_exhaustion_hammer.py"
+      ],
+      "requirements": true,
+      "state": "not_integrated"
+    },
+    {
+      "id": "stockbee-momentum-burst-screener",
+      "source_path": "skills/stockbee-momentum-burst-screener/SKILL.md",
+      "scripts": [
+        "scripts/_market_calendar.py",
+        "scripts/evaluation_coverage.py",
+        "scripts/fmp_client.py",
+        "scripts/screen_momentum_burst.py"
+      ],
+      "requirements": true,
+      "state": "upstream_adapter_partial"
+    },
+    {
+      "id": "stockbee-setup-fluency-trainer",
+      "source_path": "skills/stockbee-setup-fluency-trainer/SKILL.md",
+      "scripts": [
+        "scripts/build_model_book.py",
+        "scripts/decision_replay.py",
+        "scripts/fmp_client.py"
+      ],
+      "requirements": true,
+      "state": "not_integrated"
+    },
+    {
+      "id": "strategy-pivot-designer",
+      "source_path": "skills/strategy-pivot-designer/SKILL.md",
+      "scripts": [
+        "scripts/detect_stagnation.py",
+        "scripts/generate_pivots.py"
+      ],
+      "requirements": true,
+      "state": "not_integrated"
+    },
+    {
+      "id": "technical-analyst",
+      "source_path": "skills/technical-analyst/SKILL.md",
+      "scripts": [
+        "scripts/_price_bars.py",
+        "scripts/check_weekly_price_action.py",
+        "scripts/fmp_client.py",
+        "scripts/weekly_price_action.py"
+      ],
+      "requirements": true,
+      "state": "local_partial"
+    },
+    {
+      "id": "theme-detector",
+      "source_path": "skills/theme-detector/SKILL.md",
+      "scripts": [
+        "scripts/_market_calendar.py",
+        "scripts/config_loader.py",
+        "scripts/default_theme_config.py",
+        "scripts/etf_scanner.py",
+        "scripts/finviz_performance_client.py",
+        "scripts/fmp_adapter.py",
+        "scripts/fmp_client.py",
+        "scripts/leadership.py",
+        "scripts/report_generator.py",
+        "scripts/representative_stock_selector.py",
+        "scripts/scorer.py",
+        "scripts/theme_detector.py",
+        "scripts/theme_history.py",
+        "scripts/theme_matcher.py",
+        "scripts/uptrend_client.py"
+      ],
+      "requirements": true,
+      "state": "not_integrated"
+    },
+    {
+      "id": "trade-hypothesis-ideator",
+      "source_path": "skills/trade-hypothesis-ideator/SKILL.md",
+      "scripts": [
+        "scripts/run_hypothesis_ideator.py"
+      ],
+      "requirements": true,
+      "state": "not_integrated"
+    },
+    {
+      "id": "trade-performance-coach",
+      "source_path": "skills/trade-performance-coach/SKILL.md",
+      "scripts": [
+        "scripts/review_trade_performance.py"
+      ],
+      "requirements": true,
+      "state": "not_integrated"
+    },
+    {
+      "id": "trader-memory-core",
+      "source_path": "skills/trader-memory-core/SKILL.md",
+      "scripts": [
+        "scripts/fmp_client.py",
+        "scripts/fmp_price_adapter.py",
+        "scripts/thesis_ingest.py",
+        "scripts/thesis_review.py",
+        "scripts/thesis_store.py",
+        "scripts/trader_memory_cli.py"
+      ],
+      "requirements": true,
+      "state": "not_integrated"
+    },
+    {
+      "id": "trading-skills-navigator",
+      "source_path": "skills/trading-skills-navigator/SKILL.md",
+      "scripts": [
+        "scripts/build_snapshot.py",
+        "scripts/intent_benchmark.py",
+        "scripts/recommend.py"
+      ],
+      "requirements": true,
+      "state": "not_integrated"
+    },
+    {
+      "id": "uptrend-analyzer",
+      "source_path": "skills/uptrend-analyzer/SKILL.md",
+      "scripts": [
+        "scripts/data_fetcher.py",
+        "scripts/evaluation_coverage.py",
+        "scripts/provenance_contract.py",
+        "scripts/report_generator.py",
+        "scripts/scorer.py",
+        "scripts/uptrend_analyzer.py"
+      ],
+      "requirements": true,
+      "state": "not_integrated"
+    },
+    {
+      "id": "us-market-bubble-detector",
+      "source_path": "skills/us-market-bubble-detector/SKILL.md",
+      "scripts": [
+        "scripts/bubble_scorer.py"
+      ],
+      "requirements": true,
+      "state": "not_integrated"
+    },
+    {
+      "id": "us-stock-analysis",
+      "source_path": "skills/us-stock-analysis/SKILL.md",
+      "scripts": [],
+      "requirements": false,
+      "state": "local_partial_sec_annual"
+    },
+    {
+      "id": "us-undervalued-growth-screener",
+      "source_path": "skills/us-undervalued-growth-screener/SKILL.md",
+      "scripts": [
+        "scripts/build_discovery_pool.py",
+        "scripts/build_provider_prefilter_pool.py",
+        "scripts/bundle_run_artifacts.py",
+        "scripts/coverage_semantics.py",
+        "scripts/estimate_snapshot.py",
+        "scripts/evaluate_candidates.py",
+        "scripts/evaluation_candidate.py",
+        "scripts/evaluation_common.py",
+        "scripts/evaluation_financials.py",
+        "scripts/evaluation_ranking.py",
+        "scripts/evaluation_report.py",
+        "scripts/evaluation_valuation.py",
+        "scripts/fmp_client.py",
+        "scripts/manage_run_state.py",
+        "scripts/normalize_estimates.py",
+        "scripts/pipeline_common.py",
+        "scripts/pipeline_discover.py",
+        "scripts/pipeline_enrichment.py",
+        "scripts/pipeline_snapshot.py",
+        "scripts/pipeline_universe.py",
+        "scripts/prepublish_audit.py",
+        "scripts/research_contract.py",
+        "scripts/run_pipeline.py",
+        "scripts/screen_universe.py",
+        "scripts/screening_semantics.py",
+        "scripts/skill_version.py"
+      ],
+      "requirements": true,
+      "state": "not_integrated"
+    },
+    {
+      "id": "value-dividend-screener",
+      "source_path": "skills/value-dividend-screener/SKILL.md",
+      "scripts": [
+        "scripts/_price_bars.py",
+        "scripts/dividend_history.py",
+        "scripts/fmp_client.py",
+        "scripts/screen_dividend_stocks.py"
+      ],
+      "requirements": true,
+      "state": "not_integrated"
+    },
+    {
+      "id": "vcp-screener",
+      "source_path": "skills/vcp-screener/SKILL.md",
+      "scripts": [
+        "scripts/_fmp_compat.py",
+        "scripts/_price_bars.py",
+        "scripts/coverage_client.py",
+        "scripts/evaluation_coverage.py",
+        "scripts/fmp_client.py",
+        "scripts/historical_report.py",
+        "scripts/historical_scanner.py",
+        "scripts/price_bar_utils.py",
+        "scripts/report_generator.py",
+        "scripts/scorer.py",
+        "scripts/screen_vcp.py"
+      ],
+      "requirements": true,
+      "state": "not_integrated"
+    },
+    {
+      "id": "weekly-performance-digest",
+      "source_path": "skills/weekly-performance-digest/SKILL.md",
+      "scripts": [
+        "scripts/generate_weekly_digest.py"
+      ],
+      "requirements": true,
+      "state": "local_period_report"
+    }
+  ]
+}
