@@ -3,6 +3,7 @@ import argparse, json, math, os, sqlite3, statistics, time, tempfile
 from pathlib import Path
 from datetime import date, datetime, timedelta, timezone
 from urllib.request import Request, build_opener
+from urllib.error import HTTPError, URLError
 import scanner
 from upstream_position_sizer import SizingParameters, calculate_position
 from upstream_reaction_math import compute_daily_stdev, compute_zscore_1d
@@ -83,20 +84,28 @@ def sec_data(symbols,data,today):
     except (OSError,ValueError):pass
     out={};wanted=[s for s in symbols if s not in ("SPY","QQQ")]
     missing=[s for s in wanted if old.get(s,{}).get("checked")!=today.isoformat() or old.get(s,{}).get("state")=="unavailable"]
-    mapping={}
+    mapping={};mapping_reason=None
     if missing:
         try:mapping={x["ticker"]:x["cik_str"] for x in sec_get("https://www.sec.gov/files/company_tickers.json").values()}
-        except Exception:pass
+        except HTTPError as e:mapping_reason="ticker_mapping_http_"+str(e.code)
+        except (URLError,TimeoutError,OSError):mapping_reason="ticker_mapping_network"
+        except (ValueError,KeyError,TypeError):mapping_reason="ticker_mapping_invalid"
     for s in wanted:
         if s not in missing:out[s]=old[s];continue
         try:
-            if s not in mapping:raise ValueError("CIK not found")
+            if s not in mapping:
+                out[s]={"state":"unavailable","source":"SEC EDGAR","stale":True,"checked":today.isoformat(),"reason":mapping_reason or "no_cik_mapping"};continue
             time.sleep(.25)
             f=sec_get("https://data.sec.gov/api/xbrl/companyfacts/CIK%010d.json"%mapping[s])
             x=fundamentals(f,today)
-        except Exception:x={"state":"unavailable","source":"SEC EDGAR","stale":True}
+        except HTTPError as e:x={"state":"unavailable","source":"SEC EDGAR","stale":True,"reason":"companyfacts_http_"+str(e.code)}
+        except (URLError,TimeoutError,OSError):x={"state":"unavailable","source":"SEC EDGAR","stale":True,"reason":"companyfacts_network"}
+        except (ValueError,KeyError,TypeError):x={"state":"unavailable","source":"SEC EDGAR","stale":True,"reason":"companyfacts_invalid"}
         x["checked"]=today.isoformat();out[s]=x
-    old.update(out);write_json(cache,old);return out
+    old.update(out);write_json(cache,old)
+    reasons=sorted({x.get("reason","filing_missing_or_stale") for x in out.values() if x.get("state")!="annual_filing" or x.get("stale")})
+    print("SEC_RUNTIME: "+(",".join(reasons) if reasons else ("annual_filing_available" if out else "no_candidates")))
+    return out
 
 def news_reactions(data,bars,calendar,symbols):
     sessions=sorted(calendar,key=lambda x:x["date"])
