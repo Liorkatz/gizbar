@@ -45,7 +45,24 @@ def build(data,template,out):
     html=template.read_text(encoding="utf-8")
     assert html.count(marker)==1
     (out/"index.html").write_text(html.replace(marker,marker.replace(">null<",">"+safe+"<")),encoding="utf-8")
+    (out/"summary.md").write_text(summary_markdown(d),encoding="utf-8")
     return d
+def summary_markdown(d):
+    def cell(x):
+        if x is None:return "—"
+        return str(x).replace("&","&amp;").replace("<","&lt;").replace(">","&gt;").replace("|","&#124;").replace("[","&#91;").replace("]","&#93;").replace(chr(10)," ").replace(chr(13)," ").replace(chr(96),"&#96;")
+    def table(headers,items):
+        return "\n".join(["| "+" | ".join(headers)+" |","| "+" | ".join("---" for _ in headers)+" |"]+["| "+" | ".join(cell(v) for v in row)+" |" for row in items]) if items else "אין רשומות זמינות."
+    from datetime import datetime, timezone
+    stamp=datetime.fromtimestamp(d["created"],timezone.utc).isoformat(timespec="seconds")
+    lines=["## תמונת מצב פרטית", "נוצר: "+stamp+" | מסחר אמיתי כבוי. הנתונים אינם פיד חי.","### מחקר יומי", "יום מסחר: "+cell(d["daily"].get("session")),table(["מניה","ציון מחקר"],[(x["symbol"],x["score"]) for x in d["daily"]["items"]]),"### סריקה לפי דרישה"]
+    latest=d["manual"]["latest"]
+    if latest: lines.append("כיסוי: "+cell(latest["coverage"])+"/"+cell(latest["universe"])+" | יום: "+cell(latest["session"]))
+    lines.append(table(["דירוג","מניה"],[(x["rank"],x["symbol"]) for x in d["manual"]["items"]]))
+    lines.extend(["### תיק מדומה",table(["מניה","כמות","מחיר כניסה"],[(x["symbol"],x["qty"],x["price"]) for x in d["portfolio"]["positions"]])])
+    p=d["portfolio"]["summary"]
+    if p: lines.append("רווח/הפסד ממומש מדומה ($): "+cell(p["pnl"]))
+    return "\n\n".join(lines)+"\n"
 def selftest():
     with tempfile.TemporaryDirectory() as t:
         p=Path(t)
