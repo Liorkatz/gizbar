@@ -38,7 +38,11 @@ def snapshot(data):
         advanced=json.loads((data/"advanced-v31.json").read_text())
         if advanced.get("schema")!=1:advanced=None
     except (OSError,ValueError,AttributeError):advanced=None
-    return {"advanced":advanced,"schema":1,"created":time.time(),"daily":read(data/"research.sqlite3",daily,{"session":None,"items":[]}),"manual":read(data/"alerts-v19.sqlite3",manual,{"latest":None,"items":[]}),"cycles":read(data/"alerts-v19.sqlite3",cycles,[]),"portfolio":read(data/"virtual.sqlite3",portfolio,{"summary":None,"positions":[]})}
+    try:
+        upstream=json.loads((data/"upstream-runtime-v32.json").read_text())
+        if upstream.get("schema")!=1:upstream=None
+    except (OSError,ValueError,AttributeError):upstream=None
+    return {"upstream_runtime":upstream,"advanced":advanced,"schema":1,"created":time.time(),"daily":read(data/"research.sqlite3",daily,{"session":None,"items":[]}),"manual":read(data/"alerts-v19.sqlite3",manual,{"latest":None,"items":[]}),"cycles":read(data/"alerts-v19.sqlite3",cycles,[]),"portfolio":read(data/"virtual.sqlite3",portfolio,{"summary":None,"positions":[]})}
 def build(data,template,out):
     out.mkdir(parents=True,exist_ok=True)
     d=snapshot(data)
