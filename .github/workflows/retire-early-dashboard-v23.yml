@@ -1,0 +1,144 @@
+name: Retire Early V2.3 private website repair
+on:
+  push:
+    branches: [stock-pi-preflight-20261127]
+    paths:
+      - '.github/workflows/retire-early-dashboard-v23.yml'
+      - 'retire-early/dashboard_v23.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: retire-early-control-v11
+  cancel-in-progress: false
+jobs:
+  deploy:
+    runs-on: [self-hosted, gizbar]
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          path: retire-early-v23-src
+          persist-credentials: false
+      - name: Validate dashboard source
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd retire-early-v23-src/retire-early
+          python3 -m py_compile dashboard_v23.py
+          python3 - <<'PY'
+          import dashboard_v23 as d
+          assert len(d.CAT["skills"]) == 74
+          assert len({x["id"] for x in d.CAT["skills"]}) == 74
+          assert "V2.3" in d.HTML and "start=menu" not in d.HTML
+          assert d.status()["trading"] is False
+          open("/tmp/retire-early-v23-app.js","w").write(d.JS)
+          PY
+          if command -v node >/dev/null; then node --check /tmp/retire-early-v23-app.js; fi
+          rm -f /tmp/retire-early-v23-app.js
+      - name: Repair dashboard without public exposure
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          umask 077
+          name=retire-early-dashboard
+          research=retire-early-research
+          app="$HOME/.local/lib/retire-early-dashboard"
+          data="$HOME/.local/share/retire-early"
+          control="$HOME/.local/lib/retire-early"
+          test "$(docker inspect -f '{{index .Config.Labels "org.retireearly.service"}}' "$name")" = dashboard
+          test "$(docker inspect -f '{{index .Config.Labels "org.retireearly.service"}}' "$research")" = research
+          test -d "$data"
+          test -f "$app/dashboard.py"
+          test -f "$app/skills_catalog.json"
+          binding="$(docker port "$name" 8080/tcp | head -n1)"
+          oldip="${binding%:*}"
+          python3 - "$oldip" <<'PY'
+          import sys,ipaddress
+          a=ipaddress.ip_address(sys.argv[1])
+          assert a.is_loopback or a in ipaddress.ip_network("100.64.0.0/10")
+          PY
+          test "$binding" = "$oldip:8765"
+          ip="$(ip -4 -o addr show dev tailscale0 2>/dev/null | awk '{print $4}' | cut -d/ -f1 | head -n1 || true)"
+          if [ -n "$ip" ]; then
+            python3 - "$ip" <<'PY'
+          import ipaddress,sys
+          assert ipaddress.ip_address(sys.argv[1]) in ipaddress.ip_network("100.64.0.0/10")
+          PY
+          else
+            ip=127.0.0.1
+            echo "NOTICE: no Tailscale interface; keeping local-only access"
+          fi
+          backup="$(mktemp -d "$app/.v23-backup.XXXXXX")"
+          cp -p "$app/dashboard.py" "$backup/dashboard.py"
+          oldname="$name-v23-backup-$(date +%s)"
+          moved=0
+          rollback() {
+            trap - ERR
+            set +e
+            cp -p "$backup/dashboard.py" "$app/dashboard.py"
+            if [ "$moved" = 1 ]; then
+              docker rm -f "$name" >/dev/null 2>&1
+              docker rename "$oldname" "$name"
+            fi
+            docker start "$name" >/dev/null
+            docker restart "$name" >/dev/null
+            echo "FAIL: website deployment rolled back"
+          }
+          trap rollback ERR
+          install -m 600 retire-early-v23-src/retire-early/dashboard_v23.py "$app/dashboard.py.next"
+          mv "$app/dashboard.py.next" "$app/dashboard.py"
+          if [ "$ip" != "$oldip" ]; then
+            image="$(docker inspect -f '{{.Image}}' "$name")"
+            docker stop "$name" >/dev/null
+            docker rename "$name" "$oldname"
+            moved=1
+            docker run -d --name "$name" --restart unless-stopped \
+              --label org.retireearly.service=dashboard --user "$(id -u):$(id -g)" \
+              --memory 128m --cpus 0.25 --pids-limit 64 --cap-drop ALL \
+              --security-opt no-new-privileges --read-only --tmpfs /tmp:rw,noexec,nosuid,size=8m \
+              --log-driver json-file --log-opt max-size=2m --log-opt max-file=2 \
+              --mount "type=bind,source=$app,target=/app,readonly" \
+              --mount "type=bind,source=$data,target=/data,readonly" \
+              -p "$ip:8765:8080" -e PYTHONDONTWRITEBYTECODE=1 -w /app \
+              "$image" python /app/dashboard.py >/dev/null
+          else
+            docker restart "$name" >/dev/null
+          fi
+          ok=0
+          for i in $(seq 1 20); do
+            if python3 - "$ip" <<'PY'
+          import json,sys,urllib.request
+          base="http://"+sys.argv[1]+":8765"
+          def get(path):
+              with urllib.request.urlopen(base+path,timeout=3) as r: return r.read()
+          try:
+              html=get("/").decode()
+              js=get("/app.js").decode()
+              status=json.loads(get("/api/status"))
+              catalog=json.loads(get("/api/skills"))
+              manual=json.loads(get("/api/manual"))
+              assert "V2.3" in html and "start=menu" not in html
+              assert "manualResults" in js
+              assert status["version"]=="2.3" and status["trading"] is False
+              assert len(catalog["skills"])==74 and "latest" in manual and "history" in manual
+              if manual.get("error"): print("NOTICE: manual scan database unreadable")
+          except Exception: sys.exit(1)
+          PY
+            then ok=1; break; fi
+            sleep 2
+          done
+          test "$ok" = 1
+          test "$(docker port "$name" 8080/tcp | head -n1)" = "$ip:8765"
+          trap - ERR
+          if [ "$moved" = 1 ]; then docker rm "$oldname" >/dev/null; fi
+          echo "PASS: website V2.3, scripts and three API endpoints verified"
+          if [ "$ip" = 127.0.0.1 ]; then
+            rm -f "$control/dashboard-url.txt"
+            echo "::warning::Website updated locally; remote access requires an authenticated Tailscale connection on the Pi."
+            exit 1
+          fi
+          printf 'http://%s:8765/\n' "$ip" > "$control/dashboard-url.txt.next"
+          mv "$control/dashboard-url.txt.next" "$control/dashboard-url.txt"
+          docker exec "$research" python -c 'from pathlib import Path; from urllib.parse import urlsplit; import ipaddress; u=urlsplit(Path("/app/dashboard-url.txt").read_text().strip()); assert u.scheme=="http" and u.port==8765 and ipaddress.ip_address(u.hostname) in ipaddress.ip_network("100.64.0.0/10")'
+          echo "PASS: verified private URL available to Telegram group control"
