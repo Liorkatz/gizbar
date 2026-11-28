@@ -462,7 +462,7 @@
         "scripts/reaction_math.py"
       ],
       "requirements": true,
-      "state": "local_partial_event_study"
+      "state": "upstream_math_adapter_partial"
     },
     {
       "id": "options-strategy-advisor",
