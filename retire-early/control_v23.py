@@ -220,10 +220,22 @@ def channel_callback(callback):
         api("answerCallbackQuery",{"callback_query_id":callback["id"],"text":result[:200],"show_alert":True})
         if role(uid)=="owner":group_send(result)
         return True
-    if not action.startswith("ch:"):return True
+    if not action.startswith("ch:"):
+        try:api("answerCallbackQuery",{"callback_query_id":callback["id"],"text":"תפריט ישן; פתח /menu מחדש.","show_alert":False})
+        except BotError:pass
+        return True
     code=action[3:]
-    def answer(text):
-        api("answerCallbackQuery",{"callback_query_id":callback["id"],"text":text[:200],"show_alert":True})
+    acknowledged=False
+    def answer(text=None):
+        # Telegram needs an acknowledgement, not a modal confirmation.
+        # An expired callback must not prevent an authorized report from running.
+        nonlocal acknowledged
+        if acknowledged:return
+        acknowledged=True
+        payload={"callback_query_id":callback["id"]}
+        if text:payload.update(text=text[:200],show_alert=False)
+        try:api("answerCallbackQuery",payload)
+        except BotError:logging.warning("Callback acknowledgement unavailable")
     permission=role(uid)
     if not permission:answer("הגישה לחברי הערוץ בלבד.");return True
     owner=permission=="owner"
@@ -231,51 +243,59 @@ def channel_callback(callback):
         group_send(text,markup)
     def edit(markup):
         mid=json.loads(CHANNEL_MENU_FILE.read_text())["message_id"]
-        api("editMessageReplyMarkup",{"chat_id":CHANNEL,"message_id":mid,"reply_markup":markup})
+        try:api("editMessageReplyMarkup",{"chat_id":CHANNEL,"message_id":mid,"reply_markup":markup})
+        except BotError as e:
+            if str(e)!="MESSAGE_NOT_MODIFIED":raise
     try:
         if code=="menu":
-            answer("תפריט ראשי");publish_channel_menu();return True
+            answer();publish_channel_menu();return True
         if code=="settings":
             if not owner:answer("שינוי הגדרות שמור לבעל הערוץ.");return True
-            answer("בחר + או −. השינויים נשמרים מיד.");edit(settings.markup());return True
+            answer();edit(settings.markup());return True
         if code.startswith("set:"):
             if not owner:answer("אין הרשאה לשינוי.");return True
             _,key,step=code.split(":")
-            value=settings.change(key,int(step))
-            answer(f"{settings.LABELS[key]}: {value} | נשמר")
+            if key not in settings.LABELS or step not in ("-1","1"):
+                answer("פעולה לא זמינה.");return True
+            answer();settings.change(key,int(step))
             edit(settings.markup());return True
         if code.startswith("setting:"):
-            key=code.split(":",1)[1];answer(f"{settings.LABELS[key]}: {CONFIG[key]}");return True
-        if code=="scan":answer(manual_scan());return True
+            # The current value is already visible on the button.
+            answer();return True
+        if code=="scan":
+            result=manual_scan()
+            answer(None if result.startswith("✅") else result);return True
         if code=="web":
-            answer("האתר זמין דרך GitHub Pages. הנתונים מוצפנים.")
+            answer()
             group_send("🌐 אתר המחקר: לפתיחת הנתונים בעל הקבוצה יכול ללחוץ על קבלת מפתח צפייה.",{"inline_keyboard":web_markup()["inline_keyboard"]+[[{"text":"🔐 קבלת מפתח צפייה (בעלים בלבד)","callback_data":"ch:webkey"}]]});return True
         if code=="webkey":
             if not owner:answer("מפתח התיק זמין לבעל הקבוצה בלבד.");return True
-            answer("המפתח נשלח בפרטי." if send_dashboard_key(uid) else "המפתח עדיין לא זמין או שלא פתחת שיחה עם הבוט. פתח את הבוט ולחץ Start, ואז נסה שוב.");return True
-        if code=="status":answer(get_status());return True
+            answer(None if send_dashboard_key(uid) else "המפתח לא זמין. פתח שיחה עם הבוט ולחץ Start.");return True
+        if code=="status":answer();group_send(get_status());return True
         if code=="risk":
-            answer(f"ניסוי בלבד | סף ציון {CONFIG['min_score']} | סיכון מקסימלי בסינון {CONFIG['max_risk_pct']}% | ללא מינוף; אין פקודות Stop Loss אמיתיות.");return True
+            answer();group_send(f"ניסוי בלבד | סף ציון {CONFIG['min_score']} | סיכון מקסימלי בסינון {CONFIG['max_risk_pct']}% | ללא מינוף; אין פקודות Stop Loss אמיתיות.");return True
         if code=="rules":
-            answer(f"עד {CONFIG['max_candidates']} מועמדות, ציון {CONFIG['min_score']} ומעלה, Stockbee A/A-, חדשות לבדיקה ידנית; ללא השלמה מלאכותית של מכסה.");return True
+            answer();group_send(f"עד {CONFIG['max_candidates']} מועמדות, ציון {CONFIG['min_score']} ומעלה, Stockbee A/A-, חדשות לבדיקה ידנית; ללא השלמה מלאכותית של מכסה.");return True
         if code=="universe":
-            answer(alerts.status()[:200]);group_send(alerts.status())
-            return True
+            answer();group_send(alerts.status());return True
         if code=="runbt":
             if not owner:answer("בדיקת עבר חדשה לבעל הערוץ בלבד.");return True
-            answer(reports.start_backtest(private));return True
+            result=reports.start_backtest(private)
+            answer(None if result.startswith("בדיקת עבר התחילה") else result);return True
         if code=="picks":
-            body,markup=virtual.pending_message();answer("נשלח לקבוצה.");group_send(body,markup);return True
+            answer();body,markup=virtual.pending_message();group_send(body,markup);return True
         handlers={"market":lambda:reports.market(DB),"momentum":reports.momentum,"news":news.summary,
                   "portfolio":virtual.summary,"journal":virtual.history,"shadow":forward.summary,
                   "backtest":reports.backtest_report,"skills":reports.skills}
         if code in handlers:
             if code in ("portfolio","journal","shadow","backtest") and not owner:answer("דוח תיק מדומה לבעל הערוץ בלבד.");return True
-            answer("הדוח יישלח לקבוצה.");private(handlers[code]());return True
+            answer();private(handlers[code]());return True
         answer("פעולה לא זמינה.")
     except Exception:
         logging.warning("Channel action failed: %s",code.split(":")[0])
-        try:answer("הפעולה נכשלה; בדוק את מצב המערכת.")
+        try:
+            if acknowledged:group_send("⚠️ הפעולה נכשלה; בדוק את מצב המערכת.")
+            else:answer("הפעולה נכשלה; בדוק את מצב המערכת.")
         except BotError:pass
     return True
 
@@ -292,7 +312,9 @@ def handle(update):
             cmd=group_msg["text"].strip().split("@")[0].lower()
             if cmd in ("/menu","תפריט","פתח תפריט"):publish_channel_menu()
             elif cmd=="/status":group_send(get_status())
-            else:group_send(manual_scan())
+            else:
+                result=manual_scan()
+                if not result.startswith("✅"):group_send(result)
         elif group_msg.get("sender_chat",{}).get("id")==CHANNEL and group_msg.get("text","").strip().split("@")[0].lower() in ("/menu","תפריט","פתח תפריט"):
             publish_channel_menu()
         return
