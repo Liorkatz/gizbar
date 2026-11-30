@@ -401,6 +401,36 @@ def selftest():
             assert sum(map(len,channel_markup()["inline_keyboard"]))==17
     finally:api=original;CHANNEL_MENU_FILE=old_path
     print("PASS: menu migration, deleted-message recovery, no-op edit, complete markup and membership")
+    # Mock only Telegram and reports; do not contact the bot or change settings.
+    originals=(api,globals()["group_send"],globals()["get_status"],globals()["manual_scan"])
+    calls=[];sent=[]
+    try:
+        def callback_api(method,payload):
+            calls.append((method,payload))
+            if method=="getChatMember":return {"status":"creator" if payload["user_id"]==1 else "left"}
+            if method=="answerCallbackQuery":return True
+            raise AssertionError(method)
+        api=callback_api
+        globals()["group_send"]=lambda text,markup=None:sent.append(text)
+        globals()["get_status"]=lambda:"STATUS"
+        globals()["manual_scan"]=lambda:"✅ סריקה מיידית התקבלה."
+        def click(action,uid=1):
+            return channel_callback({"id":"test","from":{"id":uid},"message":{"chat":{"id":CHANNEL}},"data":action})
+        assert click("ch:status") and sent==["STATUS"]
+        assert calls[-1]==("answerCallbackQuery",{"callback_query_id":"test"})
+        assert click("ch:scan") and sent==["STATUS"]
+        assert calls[-1]==("answerCallbackQuery",{"callback_query_id":"test"})
+        assert click("ch:status",3) and sent==["STATUS"]
+        assert calls[-1][1]["show_alert"] is False and "text" in calls[-1][1]
+        def expired(method,payload):
+            if method=="answerCallbackQuery":raise BotError("answerCallbackQuery HTTP 400")
+            return callback_api(method,payload)
+        api=expired
+        assert click("ch:status") and sent==["STATUS","STATUS"]
+    finally:
+        api,globals()["group_send"],globals()["get_status"],globals()["manual_scan"]=originals
+    print("PASS: silent callback acknowledgement, direct result, access control and expired acknowledgement recovery")
+
 
 def main():
     settings.load()
