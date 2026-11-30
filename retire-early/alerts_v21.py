@@ -132,6 +132,14 @@ def news_context(symbol):
         return "אין אזכור במאגר שנבדק; לא הוכחה היעדרות חדשות"
     except Exception:return "חדשות: בדיקה נכשלה"
 
+def compact_candidate(i,symbol,reason):
+    # Keep raw market prices and unverified news headlines out of group messages.
+    line=f"{i}. {symbol} — מומנטום ומחזור מוגבר"
+    if reason.startswith("קטליזטור אפשרי"):line+=" | דוחות/תחזית: השפעה לא אומתה"
+    elif reason.startswith("אירוע תאגידי אפשרי"):line+=" | אירוע תאגידי: נדרש בירור"
+    elif reason.startswith("חדשות:"):line+=" | בדיקת חדשות לא הושלמה"
+    return line
+
 def run(now,session,notify):
     day=now.date().isoformat()
     phase=window(now,session)
@@ -171,8 +179,8 @@ def run(now,session,notify):
         selected.append((symbol,news_context(symbol)))
     if selected:
         lines=[f"🔔 סריקת שוק {now:%H:%M} NY | {len(selected)} מועמדות חדשות"]
-        lines.extend(f"{i+1}. {s} — {reason}" for i,(s,reason) in enumerate(selected))
-        lines.append("סינון מחקר מקומי, לא המלצת קנייה מאומתת; אין ביצוע אוטומטי.")
+        lines.extend(compact_candidate(i,s,reason) for i,(s,reason) in enumerate(selected,1))
+        lines.append("מחקר בלבד | סיכון כולל טרם אומת | אין מסחר אוטומטי.")
         key="slot:"+day+":"+str(scan_slot(now,session))
         emit_once(key,"\n".join(lines),notify)
         with connect() as db:
@@ -207,6 +215,9 @@ def selftest():
     assert classify_snapshot(s,now) is not None
     assert classify_snapshot(s,now+timedelta(minutes=20)) is None
     assert classify_snapshot({},now) is None
+    assert compact_candidate(1,"TEST","אין אזכור במאגר שנבדק; לא הוכחה היעדרות חדשות")=="1. TEST — מומנטום ומחזור מוגבר"
+    assert "נדרש בירור" in compact_candidate(1,"TEST","אירוע תאגידי אפשרי; סיכון טעון בדיקה")
+    assert "לא הושלמה" in compact_candidate(1,"TEST","חדשות: לא אומתו")
     session={"date":"2026-11-30","open":"09:30","close":"16:00"}
     assert window(now,session)=="regular" and window(now.replace(hour=17),session)=="after"
     assert scan_slot(now,session)==0 and scan_slot(now.replace(hour=12),session)==1
