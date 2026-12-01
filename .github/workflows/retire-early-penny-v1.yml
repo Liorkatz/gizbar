@@ -1,0 +1,82 @@
+name: Retire Early Penny Stocks research
+on:
+  push:
+    branches: [stock-pi-preflight-20261127]
+    paths: ['.github/workflows/retire-early-penny-v1.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: retire-early-control-v11
+  cancel-in-progress: false
+jobs:
+  deploy:
+    runs-on: [self-hosted, gizbar]
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          path: retire-early-penny-src
+          persist-credentials: false
+      - name: Test source integration
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd retire-early-penny-src/retire-early
+          cp scanner_v17.py scanner.py
+          cp forward_v17.py forward.py
+          cp virtual_v19.py virtual_v17.py
+          cp news_v19.py news_v17.py
+          cp reports_v19.py reports_v18.py
+          cp backtest_v18.py backtest.py
+          cp alerts_v21.py alerts_v19.py
+          python3 penny_v1.py
+          cp control_v23.py control-test.py
+          python3 penny_control_patch.py control-test.py
+          python3 control-test.py --selftest
+      - name: Apply guarded integration and verify live menu
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          name=retire-early-research
+          app="$HOME/.local/lib/retire-early"
+          src=retire-early-penny-src/retire-early
+          test "$(docker inspect -f '{{index .Config.Labels "org.retireearly.service"}}' "$name")" = research
+          test -f "$app/control.py"
+          backup="$(mktemp -d "$app/.penny-backup.XXXXXX")"
+          cp -p "$app/control.py" "$backup/control.py"
+          if [ -f "$app/penny_v1.py" ]; then cp -p "$app/penny_v1.py" "$backup/penny_v1.py"; fi
+          cp "$backup/control.py" "$backup/new.py"
+          python3 "$src/penny_control_patch.py" "$backup/new.py"
+          python3 -m py_compile "$backup/new.py" "$src/penny_v1.py"
+          rollback() {
+            trap - ERR
+            cp -p "$backup/control.py" "$app/control.py"
+            if [ -f "$backup/penny_v1.py" ]; then cp -p "$backup/penny_v1.py" "$app/penny_v1.py"; else rm -f "$app/penny_v1.py"; fi
+            docker restart "$name" >/dev/null || true
+            echo "FAIL: Penny integration rolled back"
+          }
+          trap rollback ERR
+          install -m 600 "$src/penny_v1.py" "$app/penny_v1.py"
+          install -m 600 "$backup/new.py" "$app/control.py"
+          since="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          docker restart "$name" >/dev/null
+          for i in $(seq 1 40); do
+            logs="$(docker logs --since "$since" "$name" 2>&1 || true)"
+            if grep -q 'READY: verified channel membership and Telegram menu' <<< "$logs"; then
+              if grep -q 'PASS: full 18-button channel menu verified and pinned' <<< "$logs"; then
+                echo "PASS: Penny button delivered and menu pinned"
+              elif grep -q 'NOTICE: full channel menu delivered; pin unavailable' <<< "$logs"; then
+                echo "NOTICE: menu delivered; pin unavailable"
+              else
+                sleep 2
+                continue
+              fi
+              trap - ERR
+              exit 0
+            fi
+            sleep 2
+          done
+          rollback
+          exit 1
