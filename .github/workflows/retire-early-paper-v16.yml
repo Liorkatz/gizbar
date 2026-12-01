@@ -1,70 +1,11 @@
-name: Retire Early V1.6 paper approval
+name: Retired stock deployment
 on:
-  push:
-    branches: [stock-pi-preflight-20261127]
-    paths: ['.github/workflows/retire-early-paper-v16.yml']
+  workflow_dispatch:
 permissions:
   contents: read
-concurrency:
-  group: retire-early-control-v11
-  cancel-in-progress: false
 jobs:
-  deploy:
-    runs-on: [self-hosted, gizbar]
-    timeout-minutes: 4
+  retired:
+    if: ${{ false }}
+    runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
-        with:
-          path: retire-early-paper-src
-          persist-credentials: false
-      - name: Test paper ledger and authorization
-        run: |
-          cd retire-early-paper-src/retire-early
-          python3 -m py_compile scanner.py forward.py virtual_v16.py control_paper_v16.py
-          python3 virtual_v16.py
-          python3 forward.py
-          python3 control_paper_v16.py --selftest
-          python3 - <<'PY'
-          import time,control_paper_v16 as c
-          calls=[]
-          c.api=lambda m,p:calls.append((m,p))
-          c.role=lambda uid:"member"
-          c.virtual.decide=lambda *a:(_ for _ in ()).throw(AssertionError("unauthorized approval"))
-          c.handle({"callback_query":{"id":"test","from":{"id":123},"message":{"chat":{"id":123,"type":"private"}},"data":"vp:a:1"}})
-          assert "שמורה" in calls[-1][1]["text"]
-          c.handle({"callback_query":{"id":"test","from":{"id":123},"message":{"chat":{"id":c.CHANNEL,"type":"channel"}},"data":"ch:picks"}})
-          assert calls[-1][0]=="answerCallbackQuery"
-          assert not any(m=="sendMessage" and p.get("chat_id")==c.CHANNEL for m,p in calls)
-          print("PASS: unauthorized approval denied and no channel market data")
-          PY
-      - name: Install owner-approved simulation with rollback
-        shell: bash
-        run: |
-          set -euo pipefail
-          umask 077
-          name=retire-early-research
-          app="$HOME/.local/lib/retire-early"
-          test "$(docker inspect -f '{{index .Config.Labels "org.retireearly.service"}}' "$name")" = research
-          grep -q 'Retire Early V1.5' "$app/control.py"
-          cp -p "$app/control.py" "$app/control.py.before-v16"
-          rollback() {
-            cp -p "$app/control.py.before-v16" "$app/control.py"
-            docker restart "$name" >/dev/null || true
-            echo "FAIL: simulation upgrade rolled back"
-          }
-          install -m 600 retire-early-paper-src/retire-early/virtual_v16.py "$app/virtual_v16.py"
-          install -m 600 retire-early-paper-src/retire-early/control_paper_v16.py "$app/control.py.next"
-          mv "$app/control.py.next" "$app/control.py"
-          since="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-          if ! docker restart "$name" >/dev/null; then rollback; exit 1; fi
-          for i in $(seq 1 25); do
-            if docker logs --since "$since" "$name" 2>&1 | grep -q 'READY: verified channel membership and Telegram menu'; then
-              if docker exec "$name" python -c 'import sqlite3; d=sqlite3.connect("file:/data/virtual.sqlite3?mode=ro",uri=True); assert d.execute("PRAGMA quick_check").fetchone()[0]=="ok"; print("PASS: virtual ledger healthy")'; then
-                echo "PASS: V1.6 approval-only paper service running"
-                exit 0
-              fi
-            fi
-            sleep 2
-          done
-          rollback
-          exit 1
+      - run: echo 'RetireEarly runs independently on the Raspberry Pi. Legacy deployment is disabled.'

@@ -1,44 +1,11 @@
-name: Retire Early new channel verification
+name: Retired stock deployment
 on:
-  push:
-    branches: [stock-pi-preflight-20261127]
-    paths: ['.github/workflows/retire-early-new-channel-check.yml']
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
-  verify:
-    runs-on: [self-hosted, gizbar]
-    timeout-minutes: 2
+  retired:
+    if: ${{ false }}
+    runs-on: ubuntu-latest
     steps:
-      - name: Verify user-selected channel and send one test post
-        env:
-          BOT_TOKEN: ${{ secrets.RetireEarlyStocksBotSecretapi }}
-        run: |
-          python3 - <<'PY'
-          import os,sys,json,re,urllib.request,urllib.error
-          token=os.environ.get("BOT_TOKEN","")
-          if not re.fullmatch(r"[0-9]+:[A-Za-z0-9_-]+",token): sys.exit("Missing bot token")
-          class NoRedirect(urllib.request.HTTPRedirectHandler):
-              def redirect_request(self,*args,**kwargs): return None
-          opener=urllib.request.build_opener(NoRedirect())
-          def api(method,payload):
-              req=urllib.request.Request("https://api.telegram.org/bot"+token+"/"+method,data=json.dumps(payload).encode(),headers={"Content-Type":"application/json"},method="POST")
-              try:
-                  with opener.open(req,timeout=15) as response: body=json.load(response)
-              except urllib.error.HTTPError as e: sys.exit(method+" HTTP "+str(e.code))
-              except Exception: sys.exit(method+" request failed")
-              if not body.get("ok"): sys.exit(method+" API failure")
-              return body["result"]
-          bot=api("getMe",{})
-          if bot.get("username","").lower()!="retireearlystocksbot": sys.exit("Unexpected bot")
-          target=-1005976259967
-          channel=api("getChat",{"chat_id":target})
-          if channel.get("type")!="channel" or channel.get("id")!=target: sys.exit("Unexpected target")
-          print("PASS: new channel verified",flush=True)
-          member=api("getChatMember",{"chat_id":target,"user_id":bot["id"]})
-          if member.get("status")!="administrator" or not member.get("can_post_messages"): sys.exit("No channel posting permission")
-          print("PASS: bot posting permission verified",flush=True)
-          sent=api("sendMessage",{"chat_id":target,"text":"🏝️ Retire Early\n✅ בדיקת חיבור לערוץ החדש הצליחה.\nהודעת ניסיון בלבד. טרם הופעל מעקב אוטומטי ולא בוצעה עסקה."})
-          if not sent.get("message_id") or sent.get("chat",{}).get("id")!=target: sys.exit("Delivery not confirmed")
-          print("PASS: Telegram accepted new channel test",flush=True)
-          PY
+      - run: echo 'RetireEarly runs independently on the Raspberry Pi. Legacy deployment is disabled.'

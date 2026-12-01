@@ -1,42 +1,11 @@
-name: Retire Early pinned upstream skill installation
+name: Retired stock deployment
 on:
-  push:
-    branches: [stock-pi-preflight-20261127]
-    paths:
-      - '.github/workflows/retire-early-upstream-v31.yml'
   workflow_dispatch:
 permissions:
   contents: read
-concurrency:
-  group: retire-early-upstream-v31
-  cancel-in-progress: false
 jobs:
-  install:
-    runs-on: [self-hosted, gizbar]
-    timeout-minutes: 6
+  retired:
+    if: ${{ false }}
+    runs-on: ubuntu-latest
     steps:
-      - name: Install exact upstream source definitions without executing third-party scripts
-        shell: bash
-        run: |
-          set -euo pipefail
-          umask 077
-          sha=58108806bb46b39cc6ea1995d975bc97681eaa2f
-          root="$HOME/.local/lib/retire-early-upstream"
-          mkdir -p "$root"
-          if [ -d "$root/$sha" ]; then
-            test "$(git -C "$root/$sha" rev-parse HEAD)" = "$sha"
-            test "$(find "$root/$sha/skills" -mindepth 2 -maxdepth 2 -name SKILL.md | wc -l)" = 74
-            echo "PASS: pinned upstream source already present"
-            exit 0
-          fi
-          tmp="$(mktemp -d "$root/.install.XXXXXX")"
-          trap 'rm -rf -- "$tmp"' EXIT
-          git -C "$tmp" init -q
-          git -C "$tmp" remote add origin https://github.com/tradermonty/claude-trading-skills.git
-          git -C "$tmp" fetch --depth=1 origin "$sha"
-          git -C "$tmp" -c core.hooksPath=/dev/null checkout --detach FETCH_HEAD
-          test "$(git -C "$tmp" rev-parse HEAD)" = "$sha"
-          test "$(find "$tmp/skills" -mindepth 2 -maxdepth 2 -name SKILL.md | wc -l)" = 74
-          test -f "$tmp/LICENSE"
-          mv "$tmp" "$root/$sha"
-          echo "PASS: 74 pinned skill definitions and source trees installed; no upstream script executed"
+      - run: echo 'RetireEarly runs independently on the Raspberry Pi. Legacy deployment is disabled.'

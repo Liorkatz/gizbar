@@ -1,33 +1,11 @@
-name: Retire Early V3.1 private runtime capability check
+name: Retired stock deployment
 on:
-  push:
-    branches: [stock-pi-preflight-20261127]
-    paths: ['.github/workflows/retire-early-runtime-check-v31.yml']
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
-  verify:
-    runs-on: [self-hosted, gizbar]
-    timeout-minutes: 3
+  retired:
+    if: ${{ false }}
+    runs-on: ubuntu-latest
     steps:
-      - name: Verify actual runtime state without exposing research or credentials
-        shell: bash
-        run: |
-          set -euo pipefail
-          test "$(docker inspect -f '{{index .Config.Labels "org.retireearly.service"}}' retire-early-research)" = research
-          python3 - <<'PY'
-          import json, os, time
-          from pathlib import Path
-          home=Path.home()
-          d=json.loads((home/".local/share/retire-early/advanced-v31.json").read_text())
-          assert d["schema"]==1 and time.time()-d["created"]<7200
-          assert len(d["performance"]["weekly"])==5 and len(d["performance"]["monthly"])==2
-          print("PASS: fresh runtime report with weekly and monthly aggregates")
-          print("MARKET_DATA: "+("completed session verified" if d["market_state"]=="completed_session" else "not verified"))
-          print("SEC_DATA: "+("annual filing available" if any(x.get("state")=="annual_filing" and not x.get("stale") for x in d["fundamentals"].values()) else "no fresh annual filing verified"))
-          print("TRADE_PLAN: "+("risk scenario calculated" if any(x and x.get("state")=="hypothetical" for x in d["plans"].values()) else "no qualifying scenario verified"))
-          print("NEWS_REACTION: "+("observed return available" if any(x.get("state")=="observed" for x in d["news_reactions"]) else "no completed reaction verified"))
-          creds=json.loads((home/".config/retire-early/credentials.json").read_text())
-          print("FMP: "+("configured in runtime credentials" if creds.get("FMP_API_KEY") or os.getenv("FMP_API_KEY") else "not configured in inspected runtime"))
-          PY
+      - run: echo 'RetireEarly runs independently on the Raspberry Pi. Legacy deployment is disabled.'

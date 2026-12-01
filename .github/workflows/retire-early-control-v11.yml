@@ -1,88 +1,11 @@
-name: Retire Early V1.1 control and research deployment
+name: Retired stock deployment
 on:
-  push:
-    branches: [stock-pi-preflight-20261127]
-    paths: ['.github/workflows/retire-early-control-v11.yml']
+  workflow_dispatch:
 permissions:
   contents: read
-concurrency:
-  group: retire-early-control-v11
-  cancel-in-progress: false
 jobs:
-  deploy:
-    runs-on: [self-hosted, gizbar]
-    timeout-minutes: 10
+  retired:
+    if: ${{ false }}
+    runs-on: ubuntu-latest
     steps:
-      - name: Checkout isolated source
-        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
-        with:
-          path: retire-early-control-src
-          persist-credentials: false
-      - name: Validate code and membership controls
-        run: |
-          cd retire-early-control-src/retire-early
-          python3 -m py_compile scanner.py control.py backtest.py
-          python3 scanner.py --selftest
-          python3 control.py --selftest
-      - name: Run private exploratory historical evaluation
-        env:
-          ALPACA_API_KEY: ${{ secrets.ALPACA_API_KEY }}
-          ALPACA_SECRET_KEY: ${{ secrets.ALPACA_SECRET_KEY }}
-        run: |
-          umask 077
-          python3 retire-early-control-src/retire-early/backtest.py
-      - name: Install isolated read-only research service
-        env:
-          BOT_TOKEN: ${{ secrets.RetireEarlyStocksBotSecretapi }}
-          ALPACA_API_KEY: ${{ secrets.ALPACA_API_KEY }}
-          ALPACA_SECRET_KEY: ${{ secrets.ALPACA_SECRET_KEY }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          umask 077
-          name=retire-early-research
-          if docker container inspect "$name" >/dev/null 2>&1; then
-            echo "STOP: dedicated container already exists; no replacement attempted"
-            exit 1
-          fi
-          app="$HOME/.local/lib/retire-early"
-          data="$HOME/.local/share/retire-early"
-          conf="$HOME/.config/retire-early"
-          mkdir -p "$app" "$data" "$conf"
-          chmod 700 "$app" "$data" "$conf"
-          install -m 600 retire-early-control-src/retire-early/scanner.py "$app/scanner.py"
-          install -m 600 retire-early-control-src/retire-early/control.py "$app/control.py"
-          python3 - "$conf/credentials.json" <<'PY'
-          import json,os,sys
-          keys=("BOT_TOKEN","ALPACA_API_KEY","ALPACA_SECRET_KEY")
-          if any(not os.environ.get(k) for k in keys): sys.exit("Missing service credential")
-          path=sys.argv[1]
-          fd=os.open(path,os.O_WRONLY|os.O_CREAT|os.O_TRUNC,0o600)
-          with os.fdopen(fd,"w") as f: json.dump({k:os.environ[k] for k in keys},f)
-          os.chmod(path,0o600)
-          PY
-          docker pull python:3.12-slim
-          docker run -d --name "$name" --restart unless-stopped \
-            --label org.retireearly.service=research --user "$(id -u):$(id -g)" \
-            --memory 256m --cpus 0.5 --pids-limit 64 --cap-drop ALL \
-            --security-opt no-new-privileges --read-only --tmpfs /tmp:rw,noexec,nosuid,size=16m \
-            --log-driver json-file --log-opt max-size=2m --log-opt max-file=3 \
-            --mount "type=bind,source=$app,target=/app,readonly" \
-            --mount "type=bind,source=$data,target=/data" \
-            --mount "type=bind,source=$conf/credentials.json,target=/run/retire-credentials.json,readonly" \
-            --mount "type=bind,source=/usr/share/zoneinfo,target=/usr/share/zoneinfo,readonly" \
-            -e PYTHONDONTWRITEBYTECODE=1 -e PYTHONUNBUFFERED=1 -w /app \
-            python:3.12-slim python -c 'import os,json,runpy; os.environ.update(json.load(open("/run/retire-credentials.json"))); runpy.run_path("/app/control.py",run_name="__main__")' >/dev/null
-          for i in $(seq 1 25); do
-            if docker logs "$name" 2>&1 | grep -q 'READY: verified channel membership and Telegram menu'; then
-              if [ "$(docker inspect -f '{{.State.Running}}' "$name")" = true ]; then
-                echo "PASS: dedicated Docker service running; Telegram control ready"
-                exit 0
-              fi
-            fi
-            sleep 2
-          done
-          docker logs --tail 12 "$name" 2>&1
-          docker stop "$name" >/dev/null || true
-          echo "FAIL: control service not ready; stopped"
-          exit 1
+      - run: echo 'RetireEarly runs independently on the Raspberry Pi. Legacy deployment is disabled.'

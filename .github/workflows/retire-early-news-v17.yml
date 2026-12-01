@@ -1,94 +1,11 @@
-name: Retire Early V1.7 settings news and Stockbee
+name: Retired stock deployment
 on:
-  push:
-    branches: [stock-pi-preflight-20261127]
-    paths: ['.github/workflows/retire-early-news-v17.yml']
+  workflow_dispatch:
 permissions:
   contents: read
-concurrency:
-  group: retire-early-control-v11
-  cancel-in-progress: false
 jobs:
-  deploy:
-    runs-on: [self-hosted, gizbar]
-    timeout-minutes: 6
+  retired:
+    if: ${{ false }}
+    runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
-        with:
-          path: retire-early-news-src
-          persist-credentials: false
-      - name: Test V1.7 modules
-        run: |
-          cd retire-early-news-src/retire-early
-          cp scanner_v17.py scanner.py
-          cp forward_v17.py forward.py
-          python3 -m py_compile scanner.py forward.py news_v17.py virtual_v17.py stockbee_v17.py control_news_v17.py stockbee/*.py
-          python3 scanner.py --selftest
-          python3 forward.py
-          python3 news_v17.py
-          python3 stockbee_v17.py
-          python3 virtual_v17.py
-          python3 control_news_v17.py --selftest
-      - name: Verify live research sources without publishing data
-        env:
-          ALPACA_API_KEY: ${{ secrets.ALPACA_API_KEY }}
-          ALPACA_SECRET_KEY: ${{ secrets.ALPACA_SECRET_KEY }}
-        run: |
-          cd retire-early-news-src/retire-early
-          python3 - <<'PY'
-          import tempfile, pathlib, sqlite3, scanner, news_v17 as n, stockbee_v17 as s
-          from datetime import datetime
-          with tempfile.TemporaryDirectory() as t:
-              day,rows=scanner.scan()
-              print("PASS: live technical scan",len(rows))
-              r=s.run(day,pathlib.Path(t)/"stockbee.db")
-              assert len(r)==len(scanner.SYMBOLS)-2
-              evaluated=sum(x.get("bar_age_sessions")==0 and "setup_score" in x and not any(y in ("insufficient_history","stale_price_data","invalid_price_date","no_completed_price_data") for y in x.get("reject_reasons",[])) for x in r.values())
-              assert evaluated>=int(.8*len(r))
-              print("PASS: upstream Stockbee live scoring",evaluated,"of",len(r))
-              now=datetime.now(scanner.NY)
-              day=now.date().isoformat()
-              cal=scanner.request("https://paper-api.alpaca.markets","/v2/calendar",{"start":day,"end":day})
-              p=pathlib.Path(t)/"news.db"
-              n.collect(now,next(iter(cal),None),p,force=True)
-              with sqlite3.connect(p) as db:
-                  state,count=db.execute("SELECT state,count FROM polls ORDER BY ts DESC LIMIT 1").fetchone()
-              assert state in ("complete","partial") and (state=="complete" or count>0)
-              print("PASS: live news collection state",state,"items",count)
-          PY
-      - name: Deploy V1.7 research modules and settings
-        shell: bash
-        run: |
-          set -euo pipefail
-          umask 077
-          name=retire-early-research
-          app="$HOME/.local/lib/retire-early"
-          src=retire-early-news-src/retire-early
-          test "$(docker inspect -f '{{index .Config.Labels "org.retireearly.service"}}' "$name")" = research
-          grep -q 'Retire Early V1.6' "$app/control.py"
-          for f in control.py scanner.py forward.py; do cp -p "$app/$f" "$app/$f.before-v17"; done
-          rollback() {
-            for f in control.py scanner.py forward.py; do cp -p "$app/$f.before-v17" "$app/$f"; done
-            docker restart "$name" >/dev/null || true
-            echo "FAIL: V1.7 rolled back"
-          }
-          install -d -m 700 "$app/stockbee"
-          for f in screen_momentum_burst.py _market_calendar.py evaluation_coverage.py LICENSE; do install -m 600 "$src/stockbee/$f" "$app/stockbee/$f"; done
-          for f in settings_v17.json news_v17.py virtual_v17.py stockbee_v17.py; do install -m 600 "$src/$f" "$app/$f"; done
-          install -m 600 "$src/scanner_v17.py" "$app/scanner.py.next"
-          install -m 600 "$src/forward_v17.py" "$app/forward.py.next"
-          install -m 600 "$src/control_news_v17.py" "$app/control.py.next"
-          for f in scanner.py forward.py control.py; do mv "$app/$f.next" "$app/$f"; done
-          since="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-          if ! docker restart "$name" >/dev/null; then rollback; exit 1; fi
-          for i in $(seq 1 35); do
-            if docker logs --since "$since" "$name" 2>&1 | grep -q 'READY: verified channel membership and Telegram menu'; then
-              if docker exec "$name" python -c 'import sqlite3; d=sqlite3.connect("file:/data/news.sqlite3?mode=ro",uri=True); assert d.execute("PRAGMA quick_check").fetchone()[0]=="ok"; print("PASS: news ledger initialized")'; then
-                echo "PASS: V1.7 news scheduler and Stockbee gate deployed"
-                exit 0
-              fi
-            fi
-            sleep 2
-          done
-          rollback
-          exit 1
+      - run: echo 'RetireEarly runs independently on the Raspberry Pi. Legacy deployment is disabled.'

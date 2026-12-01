@@ -1,111 +1,11 @@
-name: Retire Early V2.0 verified controls
+name: Retired stock deployment
 on:
-  push:
-    branches: [stock-pi-preflight-20261127]
-    paths: ['.github/workflows/retire-early-control-v20.yml']
+  workflow_dispatch:
 permissions:
   contents: read
-concurrency:
-  group: retire-early-control-v11
-  cancel-in-progress: false
 jobs:
-  deploy:
-    runs-on: [self-hosted, gizbar]
-    timeout-minutes: 8
+  retired:
+    if: ${{ false }}
+    runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
-        with:
-          path: retire-early-v20-src
-          persist-credentials: false
-      - name: Test research and control modules
-        run: |
-          set -euo pipefail
-          cd retire-early-v20-src/retire-early
-          cp scanner_v17.py scanner.py
-          cp forward_v17.py forward.py
-          cp virtual_v19.py virtual_v17.py
-          cp news_v19.py news_v17.py
-          cp reports_v19.py reports_v18.py
-          cp backtest_v18.py backtest.py
-          python3 -m py_compile scanner.py forward.py news_v17.py virtual_v17.py stockbee_v17.py control_v20.py settings_v18.py reports_v18.py alerts_v19.py manual_v20.py dashboard_v20.py backtest.py
-          python3 scanner.py --selftest
-          python3 forward.py
-          python3 news_v17.py
-          python3 stockbee_v17.py
-          python3 virtual_v17.py
-          python3 control_v20.py --selftest
-      - name: Deploy only Retire Early with rollback
-        shell: bash
-        run: |
-          set -euo pipefail
-          umask 077
-          name=retire-early-research
-          app="$HOME/.local/lib/retire-early"
-          src=retire-early-v20-src/retire-early
-          test "$(docker inspect -f '{{index .Config.Labels "org.retireearly.service"}}' "$name")" = research
-          grep -Eq 'Retire Early V1\.[89]' "$app/control.py"
-          backup="$(mktemp -d "$app/.v20-backup.XXXXXX")"
-          files=(control.py virtual_v17.py news_v17.py backtest.py settings_v18.py reports_v18.py skills_catalog.json alerts_v19.py manual_v20.py dashboard-url.txt)
-          for f in "${files[@]}"; do
-            if test -f "$app/$f"; then cp -p "$app/$f" "$backup/$f"; fi
-          done
-          rollback() {
-            trap - ERR
-            for f in "${files[@]}"; do
-              if test -f "$backup/$f"; then cp -p "$backup/$f" "$app/$f"; else rm -f "$app/$f"; fi
-            done
-            docker restart "$name" >/dev/null || true
-            echo "FAIL: V2.0 rolled back"
-          }
-          trap rollback ERR
-          install -m 600 "$src/control_v20.py" "$app/control.py"
-          install -m 600 "$src/virtual_v19.py" "$app/virtual_v17.py"
-          install -m 600 "$src/news_v19.py" "$app/news_v17.py"
-          install -m 600 "$src/reports_v19.py" "$app/reports_v18.py"
-          install -m 600 "$src/alerts_v19.py" "$app/alerts_v19.py"
-          install -m 600 "$src/manual_v20.py" "$app/manual_v20.py"
-          rm -f "$app/dashboard-url.txt"
-          install -m 600 "$src/backtest_v18.py" "$app/backtest.py"
-          for f in settings_v18.py skills_catalog.json; do install -m 600 "$src/$f" "$app/$f"; done
-          # Reuse existing private dashboard. Never bind the dashboard publicly.
-          dash=retire-early-dashboard
-          dashapp="$HOME/.local/lib/retire-early-dashboard"
-          if docker inspect "$dash" >/dev/null 2>&1 && test "$(docker inspect -f '{{index .Config.Labels "org.retireearly.service"}}' "$dash")" = dashboard; then
-            cp -p "$dashapp/dashboard.py" "$dashapp/dashboard.py.before-v20"
-            install -m 600 "$src/dashboard_v20.py" "$dashapp/dashboard.py"
-            if ! docker restart "$dash" >/dev/null; then
-              cp -p "$dashapp/dashboard.py.before-v20" "$dashapp/dashboard.py"
-              docker restart "$dash" >/dev/null || true
-              echo "NOTICE: dashboard restart failed; restored old dashboard"
-            else
-              binding="$(docker port "$dash" 8080/tcp | head -n1)"
-              ip="$(ip -4 -o addr show dev tailscale0 2>/dev/null | awk '{print $4}' | cut -d/ -f1 | head -n1 || true)"
-              if test -n "$ip" && test "$binding" = "$ip:8765" && python3 - "$ip" <<'PY'
-          import ipaddress,sys,urllib.request,json
-          ip=sys.argv[1]
-          assert ipaddress.ip_address(ip) in ipaddress.ip_network("100.64.0.0/10")
-          with urllib.request.urlopen("http://"+ip+":8765/api/manual",timeout=3) as r:
-              assert "latest" in json.load(r)
-          PY
-              then
-                printf 'http://%s:8765/\n' "$ip" > "$app/dashboard-url.txt"
-                echo "PASS: private dashboard link verified"
-              else
-                echo "NOTICE: dashboard not reachable on existing Tailscale binding; no public link emitted"
-              fi
-            fi
-          fi
-          since="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-          docker restart "$name" >/dev/null
-          for i in $(seq 1 40); do
-            if docker logs --since "$since" "$name" 2>&1 | grep -q 'READY: verified channel membership and Telegram menu'; then
-              if docker exec "$name" python -c 'import sqlite3; d=sqlite3.connect("file:/data/news.sqlite3?mode=ro",uri=True); assert d.execute("PRAGMA quick_check").fetchone()[0]=="ok"'; then
-                trap - ERR
-                echo "PASS: V2.0 controls deployed"
-                exit 0
-              fi
-            fi
-            sleep 2
-          done
-          rollback
-          exit 1
+      - run: echo 'RetireEarly runs independently on the Raspberry Pi. Legacy deployment is disabled.'

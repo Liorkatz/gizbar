@@ -1,71 +1,11 @@
-name: Retire Early V3.0 dashboard controls
+name: Retired stock deployment
 on:
-  push:
-    branches: [stock-pi-preflight-20261127]
-    paths: ['.github/workflows/retire-early-dashboard-controls-v23.yml']
+  workflow_dispatch:
 permissions:
   contents: read
-concurrency:
-  group: retire-early-control-v11
-  cancel-in-progress: false
 jobs:
-  deploy:
-    runs-on: [self-hosted, gizbar]
-    timeout-minutes: 5
+  retired:
+    if: ${{ false }}
+    runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
-        with:
-          path: retire-early-controls-v23-src
-          persist-credentials: false
-      - name: Test complete menu and recovery
-        run: |
-          set -euo pipefail
-          cd retire-early-controls-v23-src/retire-early
-          cp scanner_v17.py scanner.py
-          cp forward_v17.py forward.py
-          cp virtual_v19.py virtual_v17.py
-          cp news_v19.py news_v17.py
-          cp reports_v19.py reports_v18.py
-          cp backtest_v18.py backtest.py
-          cp alerts_v21.py alerts_v19.py
-          python3 -m py_compile control_v23.py
-          python3 control_v23.py --selftest
-      - name: Deploy Telegram menu repair and verify live markup
-        shell: bash
-        run: |
-          set -euo pipefail
-          umask 077
-          name=retire-early-research
-          app="$HOME/.local/lib/retire-early"
-          src=retire-early-controls-v23-src/retire-early
-          test "$(docker inspect -f '{{index .Config.Labels "org.retireearly.service"}}' "$name")" = research
-          grep -Fq 'Retire Early V2.2' "$app/control.py"
-          backup="$(mktemp "$app/control-v22.XXXXXX")"
-          cp -p "$app/control.py" "$backup"
-          rollback() {
-            trap - ERR
-            cp -p "$backup" "$app/control.py"
-            docker restart "$name" >/dev/null || true
-            echo "FAIL: menu repair rolled back"
-          }
-          trap rollback ERR
-          install -m 600 "$src/control_v23.py" "$app/control.py"
-          since="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-          docker restart "$name" >/dev/null
-          for i in $(seq 1 40); do
-            if docker logs --since "$since" "$name" 2>&1 | grep -q 'READY: verified channel membership and Telegram menu'; then
-              if docker logs --since "$since" "$name" 2>&1 | grep -q 'PASS: full 17-button channel menu verified and pinned'; then
-                echo "PASS: live Telegram full 17-button menu delivered and pinned"
-              elif docker logs --since "$since" "$name" 2>&1 | grep -q 'NOTICE: full channel menu delivered; pin unavailable'; then
-                echo "NOTICE: live full menu delivered; pin permission unavailable"
-              else
-                sleep 2
-                continue
-              fi
-              trap - ERR
-              exit 0
-            fi
-            sleep 2
-          done
-          rollback
-          exit 1
+      - run: echo 'RetireEarly runs independently on the Raspberry Pi. Legacy deployment is disabled.'

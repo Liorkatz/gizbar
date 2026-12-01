@@ -1,80 +1,11 @@
-name: Retire Early encrypted GitHub dashboard
+name: Retired stock deployment
 on:
-  push:
-    branches: [stock-pi-preflight-20261127]
-    paths:
-      - '.github/workflows/retire-early-github-dashboard.yml'
-      - 'retire-early/encrypted_dashboard.mjs'
-      - 'docs/index.html'
-      - 'retire-early/advanced_v31.py'
-      - 'retire-early/upstream_runtime_v32.py'
-      - 'retire-early/github_dashboard.py'
   workflow_dispatch:
 permissions:
-  contents: write
-concurrency:
-  group: retire-early-encrypted-publish
-  cancel-in-progress: false
+  contents: read
 jobs:
-  report:
-    runs-on: [self-hosted, gizbar]
-    timeout-minutes: 9
+  retired:
+    if: ${{ false }}
+    runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
-        with:
-          ref: stock-pi-preflight-20261127
-          path: retire-early-gh-encrypted-src
-          persist-credentials: false
-      - name: Generate encrypted snapshot and verify
-        shell: bash
-        run: |
-          set -euo pipefail
-          umask 077
-          cd retire-early-gh-encrypted-src
-          test -f retire-early/encrypted_dashboard.mjs
-          test -d "$HOME/.local/share/retire-early"
-          python3 retire-early/github_dashboard.py --selftest
-          python3 -m py_compile retire-early/advanced_v31.py retire-early/upstream_position_sizer.py
-          python3 retire-early/advanced_v31.py --selftest
-          test "$(docker inspect -f '{{index .Config.Labels "org.retireearly.service"}}' retire-early-research)" = research
-          timeout 180 python3 retire-early/advanced_v31.py --data "$HOME/.local/share/retire-early" --credentials "$HOME/.config/retire-early/credentials.json" || echo "::warning::Advanced data refresh failed; existing snapshot is timestamped"
-          python3 -m py_compile retire-early/upstream_runtime_v32.py
-          timeout 150 python3 retire-early/upstream_runtime_v32.py --root "$HOME/.local/lib/retire-early-upstream/58108806bb46b39cc6ea1995d975bc97681eaa2f" --data "$HOME/.local/share/retire-early" || echo "::warning::Upstream supplemental module unavailable"
-          python3 -c 'import json; d=json.load(open("retire-early/upstream_registry_v31.json")); assert len(d["skills"])==74 and len({x["id"] for x in d["skills"]})==74'
-          nodebin="$(command -v node || true)"
-          runnerroot="$(dirname "$(dirname "$RUNNER_TEMP")")"
-          if [ -z "$nodebin" ]; then
-            for candidate in "$runnerroot/externals/node24/bin/node" "$runnerroot/externals/node20/bin/node" "$runnerroot/externals/node16/bin/node"; do
-              if [ -x "$candidate" ]; then nodebin="$candidate"; break; fi
-            done
-          fi
-          test -n "$nodebin"
-          "$nodebin" retire-early/encrypted_dashboard.mjs --selftest
-          "$nodebin" retire-early/encrypted_dashboard.mjs "$HOME/.local/share/retire-early" docs/snapshot.enc.json
-      - name: Publish ciphertext only
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          cd retire-early-gh-encrypted-src
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -- docs/snapshot.enc.json
-          git diff --cached --quiet && exit 0
-          git commit -m "RetireEarly encrypted research snapshot [skip ci]" >/dev/null
-          auth="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
-          echo "::add-mask::$auth"
-          git fetch origin refs/heads/stock-pi-preflight-20261127
-          git rebase FETCH_HEAD
-          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $auth" push origin HEAD:refs/heads/stock-pi-preflight-20261127
-          echo "PASS: ciphertext only published; no plaintext report or artifact"
-          nodebin="$(command -v node || true)"
-          runnerroot="$(dirname "$(dirname "$RUNNER_TEMP")")"
-          if [ -z "$nodebin" ]; then
-            for candidate in "$runnerroot/externals/node24/bin/node" "$runnerroot/externals/node20/bin/node"; do
-              if [ -x "$candidate" ]; then nodebin="$candidate"; break; fi
-            done
-          fi
-          test -n "$nodebin"
-          "$nodebin" retire-early/encrypted_dashboard.mjs --verify-remote "$HOME/.local/share/retire-early" docs/snapshot.enc.json "https://raw.githubusercontent.com/Liorkatz/gizbar/$(git rev-parse HEAD)/docs/snapshot.enc.json"
+      - run: echo 'RetireEarly runs independently on the Raspberry Pi. Legacy deployment is disabled.'

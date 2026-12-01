@@ -1,31 +1,11 @@
-name: Retire Early V1 research validation
+name: Retired stock deployment
 on:
-  push:
-    branches: [stock-pi-preflight-20261127]
-    paths: ['.github/workflows/retire-early-research-v1.yml','retire-early/scanner.py']
+  workflow_dispatch:
 permissions:
   contents: read
-concurrency:
-  group: retire-early-research-v1
-  cancel-in-progress: false
 jobs:
-  validate:
-    runs-on: [self-hosted, gizbar]
-    timeout-minutes: 5
+  retired:
+    if: ${{ false }}
+    runs-on: ubuntu-latest
     steps:
-      - name: Checkout isolated source
-        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
-        with:
-          path: retire-early-research-src
-          persist-credentials: false
-      - name: Run deterministic tests
-        run: |
-          python3 -m py_compile retire-early-research-src/retire-early/scanner.py
-          python3 retire-early-research-src/retire-early/scanner.py --selftest
-      - name: Validate read-only historical data and private SQLite
-        env:
-          ALPACA_API_KEY: ${{ secrets.ALPACA_API_KEY }}
-          ALPACA_SECRET_KEY: ${{ secrets.ALPACA_SECRET_KEY }}
-        run: |
-          umask 077
-          python3 retire-early-research-src/retire-early/scanner.py
+      - run: echo 'RetireEarly runs independently on the Raspberry Pi. Legacy deployment is disabled.'

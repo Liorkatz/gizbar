@@ -1,68 +1,11 @@
-name: Retire Early persistent menu repair
+name: Retired stock deployment
 on:
-  push:
-    branches: [stock-pi-preflight-20261127]
-    paths: ['.github/workflows/retire-early-menu-repair.yml']
+  workflow_dispatch:
 permissions:
   contents: read
-concurrency:
-  group: retire-early-control-v11
-  cancel-in-progress: false
 jobs:
-  repair:
-    runs-on: [self-hosted, gizbar]
-    timeout-minutes: 4
+  retired:
+    if: ${{ false }}
+    runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
-        with:
-          path: retire-early-menu-src
-          persist-credentials: false
-      - name: Test persistent keyboard repair
-        run: |
-          cd retire-early-menu-src/retire-early
-          python3 -m py_compile control_menu_v12.py
-          python3 control_menu_v12.py --selftest
-          python3 - <<'PY'
-          import control_menu_v12 as c
-          calls=[]
-          c.api=lambda m,p: calls.append((m,p))
-          c.persistent_menu(123)
-          assert calls[0][1]["reply_markup"]["is_persistent"] is True
-          assert calls[0][1]["reply_markup"]["one_time_keyboard"] is False
-          assert calls[1][1]["menu_button"]["type"]=="commands"
-          print("PASS: permanent keyboard and private menu configuration")
-          PY
-      - name: Upgrade existing V1.2 bot only with rollback
-        shell: bash
-        run: |
-          set -euo pipefail
-          umask 077
-          name=retire-early-research
-          app="$HOME/.local/lib/retire-early"
-          test "$(docker inspect -f '{{index .Config.Labels "org.retireearly.service"}}' "$name")" = research
-          grep -q 'Retire Early V1.2' "$app/control.py"
-          cp -p "$app/control.py" "$app/control.py.before-menu"
-          rollback() {
-            cp -p "$app/control.py.before-menu" "$app/control.py"
-            docker restart "$name" >/dev/null || true
-            echo "FAIL: menu upgrade rolled back"
-          }
-          install -m 600 retire-early-menu-src/retire-early/control_menu_v12.py "$app/control.py.next"
-          mv "$app/control.py.next" "$app/control.py"
-          since="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-          if ! docker restart "$name" >/dev/null; then rollback; exit 1; fi
-          for i in $(seq 1 24); do
-            if docker logs --since "$since" "$name" 2>&1 | grep -q 'PASS: owner persistent keyboard delivered'; then
-              if [ "$(docker inspect -f '{{.State.Running}}' "$name")" = true ]; then
-                echo "PASS: persistent menu delivered to verified owner"
-                exit 0
-              fi
-            fi
-            sleep 2
-          done
-          if docker logs --since "$since" "$name" 2>&1 | grep -q 'READY: verified channel membership and Telegram menu'; then
-            echo "NOTICE: bot ready, owner delivery unverified; use /menu"
-            exit 0
-          fi
-          rollback
-          exit 1
+      - run: echo 'RetireEarly runs independently on the Raspberry Pi. Legacy deployment is disabled.'

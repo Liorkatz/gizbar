@@ -1,76 +1,11 @@
-name: Retire Early V1.5 forward research and virtual ledger
+name: Retired stock deployment
 on:
-  push:
-    branches: [stock-pi-preflight-20261127]
-    paths: ['.github/workflows/retire-early-forward-v15.yml']
+  workflow_dispatch:
 permissions:
   contents: read
-concurrency:
-  group: retire-early-control-v11
-  cancel-in-progress: false
 jobs:
-  deploy:
-    runs-on: [self-hosted, gizbar]
-    timeout-minutes: 5
+  retired:
+    if: ${{ false }}
+    runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
-        with:
-          path: retire-early-forward-src
-          persist-credentials: false
-      - name: Validate virtual ledger and prospective research
-        run: |
-          cd retire-early-forward-src/retire-early
-          python3 -m py_compile scanner.py virtual.py forward.py control_forward_v15.py
-          python3 virtual.py
-          python3 forward.py
-          python3 control_forward_v15.py --selftest
-      - name: Check live data and news endpoint availability
-        env:
-          ALPACA_API_KEY: ${{ secrets.ALPACA_API_KEY }}
-          ALPACA_SECRET_KEY: ${{ secrets.ALPACA_SECRET_KEY }}
-        run: |
-          cd retire-early-forward-src/retire-early
-          python3 - <<'PY'
-          import scanner
-          date,results=scanner.scan()
-          scanner.save(str(__import__("pathlib").Path.home()/".local/share/retire-early/research.sqlite3"),date,results)
-          print("PASS: live read-only scan coverage",len(results))
-          try:
-              news=scanner.request("https://data.alpaca.markets","/v1beta1/news",{"symbols":"AAPL,MSFT,SPY","limit":5})
-              print("PASS: news API reachable; articles returned:",len(news.get("news",[])))
-          except Exception:
-              print("NOTICE: news API unavailable; no news-based signals enabled")
-          PY
-      - name: Deploy private tracking with rollback
-        shell: bash
-        run: |
-          set -euo pipefail
-          umask 077
-          name=retire-early-research
-          app="$HOME/.local/lib/retire-early"
-          test "$(docker inspect -f '{{index .Config.Labels "org.retireearly.service"}}' "$name")" = research
-          grep -q 'Retire Early V1.4' "$app/control.py"
-          cp -p "$app/control.py" "$app/control.py.before-v15"
-          rollback() {
-            cp -p "$app/control.py.before-v15" "$app/control.py"
-            docker restart "$name" >/dev/null || true
-            echo "FAIL: control upgrade rolled back"
-          }
-          install -m 600 retire-early-forward-src/retire-early/virtual.py "$app/virtual.py"
-          install -m 600 retire-early-forward-src/retire-early/forward.py "$app/forward.py"
-          install -m 600 retire-early-forward-src/retire-early/control_forward_v15.py "$app/control.py.next"
-          mv "$app/control.py.next" "$app/control.py"
-          since="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-          if ! docker restart "$name" >/dev/null; then rollback; exit 1; fi
-          for i in $(seq 1 25); do
-            logs="$(docker logs --since "$since" "$name" 2>&1)"
-            if grep -q 'READY: verified channel membership and Telegram menu' <<< "$logs"; then
-              if docker exec "$name" python -c 'import sqlite3; a=sqlite3.connect("file:/data/virtual.sqlite3?mode=ro",uri=True); b=sqlite3.connect("file:/data/forward.sqlite3?mode=ro",uri=True); assert a.execute("PRAGMA quick_check").fetchone()[0]=="ok"; assert b.execute("PRAGMA quick_check").fetchone()[0]=="ok"; print("PASS: both ledgers initialized and healthy")'; then
-                echo "PASS: V1.5 service running; forward tracking enabled; buy proposals gated"
-                exit 0
-              fi
-            fi
-            sleep 2
-          done
-          rollback
-          exit 1
+      - run: echo 'RetireEarly runs independently on the Raspberry Pi. Legacy deployment is disabled.'

@@ -1,76 +1,11 @@
-name: Retire Early V1.8 verified controls
+name: Retired stock deployment
 on:
-  push:
-    branches: [stock-pi-preflight-20261127]
-    paths: ['.github/workflows/retire-early-control-v18.yml']
+  workflow_dispatch:
 permissions:
   contents: read
-concurrency:
-  group: retire-early-control-v11
-  cancel-in-progress: false
 jobs:
-  deploy:
-    runs-on: [self-hosted, gizbar]
-    timeout-minutes: 8
+  retired:
+    if: ${{ false }}
+    runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
-        with:
-          path: retire-early-v18-src
-          persist-credentials: false
-      - name: Test research and control modules
-        run: |
-          set -euo pipefail
-          cd retire-early-v18-src/retire-early
-          cp scanner_v17.py scanner.py
-          cp forward_v17.py forward.py
-          cp virtual_v18.py virtual_v17.py
-          cp backtest_v18.py backtest.py
-          python3 -m py_compile scanner.py forward.py news_v17.py virtual_v17.py stockbee_v17.py control_v18.py settings_v18.py reports_v18.py backtest.py
-          python3 scanner.py --selftest
-          python3 forward.py
-          python3 news_v17.py
-          python3 stockbee_v17.py
-          python3 virtual_v17.py
-          python3 control_v18.py --selftest
-      - name: Deploy only Retire Early with rollback
-        shell: bash
-        run: |
-          set -euo pipefail
-          umask 077
-          name=retire-early-research
-          app="$HOME/.local/lib/retire-early"
-          src=retire-early-v18-src/retire-early
-          test "$(docker inspect -f '{{index .Config.Labels "org.retireearly.service"}}' "$name")" = research
-          grep -q 'Retire Early V1.7' "$app/control.py"
-          backup="$(mktemp -d "$app/.v18-backup.XXXXXX")"
-          files=(control.py virtual_v17.py backtest.py settings_v18.py reports_v18.py skills_catalog.json)
-          for f in "${files[@]}"; do
-            if test -f "$app/$f"; then cp -p "$app/$f" "$backup/$f"; fi
-          done
-          rollback() {
-            trap - ERR
-            for f in "${files[@]}"; do
-              if test -f "$backup/$f"; then cp -p "$backup/$f" "$app/$f"; else rm -f "$app/$f"; fi
-            done
-            docker restart "$name" >/dev/null || true
-            echo "FAIL: V1.8 rolled back"
-          }
-          trap rollback ERR
-          install -m 600 "$src/control_v18.py" "$app/control.py"
-          install -m 600 "$src/virtual_v18.py" "$app/virtual_v17.py"
-          install -m 600 "$src/backtest_v18.py" "$app/backtest.py"
-          for f in settings_v18.py reports_v18.py skills_catalog.json; do install -m 600 "$src/$f" "$app/$f"; done
-          since="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-          docker restart "$name" >/dev/null
-          for i in $(seq 1 40); do
-            if docker logs --since "$since" "$name" 2>&1 | grep -q 'READY: verified channel membership and Telegram menu'; then
-              if docker exec "$name" python -c 'import sqlite3; d=sqlite3.connect("file:/data/news.sqlite3?mode=ro",uri=True); assert d.execute("PRAGMA quick_check").fetchone()[0]=="ok"'; then
-                trap - ERR
-                echo "PASS: V1.8 controls deployed"
-                exit 0
-              fi
-            fi
-            sleep 2
-          done
-          rollback
-          exit 1
+      - run: echo 'RetireEarly runs independently on the Raspberry Pi. Legacy deployment is disabled.'

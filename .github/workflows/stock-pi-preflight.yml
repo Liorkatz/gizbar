@@ -1,23 +1,11 @@
-name: Stock Pi read-only preflight
+name: Retired stock deployment
 on:
-  push:
-    branches: [stock-pi-preflight-20261127]
-    paths: ['.github/workflows/stock-pi-preflight.yml']
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
-  preflight:
-    runs-on: [self-hosted, gizbar]
-    timeout-minutes: 3
+  retired:
+    if: ${{ false }}
+    runs-on: ubuntu-latest
     steps:
-      - name: Read-only system checks
-        shell: bash
-        run: |
-          set -eu
-          uname -m
-          if [ -r /proc/device-tree/model ]; then tr -d '\000' < /proc/device-tree/model; echo; fi
-          free -h
-          df -h /
-          docker --version
-          docker compose version
-          docker ps --format '{{.Names}}'
+      - run: echo 'RetireEarly runs independently on the Raspberry Pi. Legacy deployment is disabled.'
